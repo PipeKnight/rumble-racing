@@ -24,8 +24,19 @@ Everything generated goes into `local/`. `probe.py` runs without a window, uses
 the software renderer and the VU interpreter, and prints one PASS or FAIL line.
 Inputs are given as `--press FRAME:BUTTON:DURATION` or a route from `tools/routes.py`.
 
+A whole race with the test driver, on the graphics card and with compiled vector programs:
+
+```sh
+python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --env PS2_VU_INTERPRET= \
+  --env PS2_VU_LIVE=$PWD/local/vu --env PS2_VU_CXX=/usr/bin/clang++ --env PS2_VU_LIVE_DRAIN=1 \
+  --drive "--start 4600 --stop 21690 --use-items --stunt up --menu 300:cross,2400:start,3000:cross,3300:cross,3700:cross,4000:cross"
+```
+
+`local/vu` must exist. The driver writes `inputs.json`; `--drive "--replay inputs.json"` sends it again.
+
 ## Sources
 
+- `patches/test-driver.patch` comes from the Enthusia project.
 - [ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp) at the
   revision in `tools/backend.py`, with the shared patch stack in `patches/`.
   It builds on [ps2-web-recomp](https://github.com/snuri00/ps2-web-recomp) (MIT).

@@ -4,11 +4,11 @@ Nothing here is met until STATUS.md names the run that showed it.
 
 | Check | State |
 | --- | --- |
-| Disc recognised by contents; raw CD image converts to plain sectors | open |
-| EE translation: no rejected seeds, no unsupported instructions | open |
-| Boot, movies, title and menus | open |
-| One race started, driven and finished; result screen | open |
-| Stunt landed and boost gained; tornado and rocket used in a pack | open |
+| Disc recognised by contents; raw CD image converts to plain sectors | seen, one image |
+| EE translation: no rejected seeds, no unsupported instructions | seen |
+| Boot, movies, title and menus | seen headless, single race path only |
+| One race started, driven and finished; result screen | seen headless with a test driver (`race3`) |
+| Stunt landed and boost gained; tornado and rocket used in a pack | stunt and boost seen; tornado and rocket open |
 | Music, engine, speech and effects audible and in step | open |
 | Championship progress saved and reloaded in a new process | open |
 | Two players: separate control, boost and finishing order | open, later |

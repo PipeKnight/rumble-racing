@@ -1,6 +1,43 @@
 # Status
 
-## 2026-12-23 · First boot
+Observations only. Captures, inputs and saved states are in `local/` on the build server.
 
-The test image boots to the memory card prompt in a headless run. See the list
-of open checks in ACCEPTANCE.md.
+## 2026-12-23 · A finished three-lap race
+
+Headless, Linux x64, graphics card renderer (RTX 4000 SFF Ada), compiled vector programs,
+pad input only from power-on. Single race, True Grits, Silver Streak, difficulty Forgiving.
+
+- `race3` (25,000 frames, 122,880,132,317 guest cycles, no untranslated jumps): memory card prompt,
+  title, menus, loading, three laps, result screen from frame 21,720. Second of eight,
+  4:44.21, best lap 1:29.45.
+- Stunt: "Slick Move!" at frame 8,700 and a double boost as the reward. With the boost lit the
+  speedometer shows 157 mph; without it the car reached about 147. Another stunt ended on the
+  roof with "Weak!" (frame 12,000).
+- Power-ups were picked up and used (item numbers 3, 6 and 8 in memory; 6 is the boost).
+- `race4`, a replay of the recorded pad input from power-on without reading guest memory: all 362
+  captures up to frame 21,720 equal those of `race3`. The run then hit its 15-minute limit, so
+  the probe itself reported no PASS. `tests/race-true-grits.sha256` lists every 600th capture.
+
+The input comes from `tools/drive.py`, a test program that follows the rivals' trails. Nobody has
+played by hand.
+
+Open or not looked at:
+
+- No tornado and no rocket has been identified in a capture.
+- With item 8, probably a shield, yellow beams run from the car to the top of the picture (frames 21,420
+  to 21,660). Not yet compared with the software renderer; it may be a defect.
+- Sound, saving, championship, two players, window, controllers and performance.
+
+## 2026-12-23 · Disc and translation
+
+- Test image: raw CD image with 2448-byte sectors, 255,720 sectors, SHA-256
+  `9e383f47c01966ae45be17e00882eb6ed4fc2de25a85597e6992d8a023fb90f7`; converted to 2048-byte sectors
+  `42ea89a3049c70b55017297edf435e319c561df3937a9b0422d070f37f154bc4`.
+- The image is not untouched retail: its boot file is named `PBPX_952.01`, and the volume
+  descriptor names a "Universal PS2 Patcher". The boot program (`e3c2c19b...e594`) and `AUDIO.IRX` match
+  the hashes RumbleRacingPC publishes for the US release. The other files were not compared.
+- Translation: 217,149 instructions, 1,932 functions, 12,772 entry labels, no rejected seeds and no
+  unsupported instructions. The scanner also proposed 130 data pointers as code;
+  `tools/translate.py` drops everything above the end of the code at `0x1D7BB0`.
+- `boot` (3,600 frames), `menu` (4,800) and `race1` (8,400) passed in software with the vector
+  interpreter.

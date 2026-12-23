@@ -5,9 +5,11 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +57,7 @@ def main():
     parser.add_argument("--timeout", type=int, default=3000)
     parser.add_argument("--reference", type=Path)
     parser.add_argument("--env", action="append", default=[], metavar="NAME=VALUE")
+    parser.add_argument("--drive", help="arguments for drive.py, which then controls the pad")
     parser.add_argument("--arg", action="append", default=[])
     args = parser.parse_args()
     work = args.work.resolve()
@@ -85,9 +88,36 @@ def main():
     env = {k: v for k, v in os.environ.items() if not k.startswith("PS2_")}
     env.update(PS2_GS="cpu", PS2_VU_INTERPRET="1", PS2_EE_LIVE="0")
     env.update(item.split("=", 1) for item in args.env)
-    with (folder / "boot.log").open("wb") as log:
-        code = subprocess.run([str(c) for c in command], cwd=folder, env=env, stdout=log,
-                              stderr=subprocess.STDOUT, timeout=args.timeout).returncode
+    env = {k: v for k, v in env.items() if v}  # the runner tests some switches by presence
+    driver = None
+    if args.drive is not None:
+        for name in ("commands", "replies"):
+            os.mkfifo(folder / name)
+        env["PS2_DRIVE"] = "commands,replies"
+        with (folder / "drive.log").open("wb") as log:
+            driver = subprocess.Popen([sys.executable, "-B", str(ROOT / "tools/drive.py"), str(folder / "commands"),
+                                       str(folder / "replies"), str(folder), *shlex.split(args.drive)],
+                                      stdout=log, stderr=subprocess.STDOUT)
+    runner, limit = None, time.monotonic() + args.timeout
+    try:
+        with (folder / "boot.log").open("wb") as log:
+            runner = subprocess.Popen([str(c) for c in command], cwd=folder, env=env, stdout=log,
+                                      stderr=subprocess.STDOUT)
+        while runner.poll() is None:
+            if time.monotonic() > limit:
+                raise RuntimeError("Time limit reached")
+            # A failed driver would leave the runner waiting for its pipe for ever.
+            if driver and driver.poll():
+                raise RuntimeError(f"drive.py failed; see {folder / 'drive.log'}")
+            time.sleep(0.5)
+        code = runner.returncode
+        if driver and driver.wait(60):
+            raise RuntimeError(f"drive.py failed; see {folder / 'drive.log'}")
+    finally:
+        for process in (runner, driver):
+            if process and process.poll() is None:
+                process.kill()
+                process.wait()
     ok, result = verdict(folder, args.frames, args.reference)
     result["exit"] = code
     print("PASS" if ok and not code else "FAIL", json.dumps(result))

@@ -68,3 +68,4 @@ window-drain.patch
 sdl-copy-ring.patch
 spu2-reverb-state.patch
 quick-audio.patch
+test-driver.patch

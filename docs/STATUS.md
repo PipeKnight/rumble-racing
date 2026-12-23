@@ -2,6 +2,20 @@
 
 Observations only. Captures, inputs and saved states are in `local/` on the build server.
 
+## 2026-12-23 · Graphics card against software
+
+Saved state at frame 21,400 of the race (`race4`), then the same recorded input to frame 21,580.
+
+- Software renderer with compiled and with interpreted vector programs: all six captures identical
+  (`scpu`, `sint`).
+- Software against the graphics card captures of `race3` at frames 21,420, 21,480 and 21,540: largest
+  difference 4 of 255 in one colour value, mean 0.017 or less. The top rows are not black.
+- With item 8, probably a shield, yellow beams run from the car to the top of the picture. They are
+  there on all these paths, and the intro movie shows a similar beam, so they look intended. There is
+  no console recording to confirm it.
+
+This covers one scene on one graphics card.
+
 ## 2026-12-23 · A finished three-lap race
 
 Headless, Linux x64, graphics card renderer (RTX 4000 SFF Ada), compiled vector programs,
@@ -24,8 +38,6 @@ played by hand.
 Open or not looked at:
 
 - No tornado and no rocket has been identified in a capture.
-- With item 8, probably a shield, yellow beams run from the car to the top of the picture (frames 21,420
-  to 21,660). Not yet compared with the software renderer; it may be a defect.
 - Sound, saving, championship, two players, window, controllers and performance.
 
 ## 2026-12-23 · Disc and translation

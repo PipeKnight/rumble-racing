@@ -238,10 +238,13 @@ def main():
     parser.add_argument("--use-items", action="store_true")
     parser.add_argument("--stunt", choices=("up", "down", "left", "right"))
     parser.add_argument("--replay", type=Path)
+    parser.add_argument("--trails", type=Path, help="trails.json of the run that wrote the saved state")
     args = parser.parse_args()
     menu = [(int(f), b, int(n[0]) if n else 8) for f, b, *n in (i.split(":") for i in args.menu.split(",") if i)]
     pipe = Pipe(args.commands, args.replies)
     driver, sent = Driver(args), {}
+    if args.trails:
+        driver.trails = {int(k): v for k, v in json.loads(args.trails.read_text()).items()}
     replay = json.loads(args.replay.read_text()) if args.replay else None
     try:
         while (frame := pipe.frame()) is not None:

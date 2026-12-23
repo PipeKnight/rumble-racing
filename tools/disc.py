@@ -1,0 +1,158 @@
+"""Recognise a Rumble Racing disc image by its contents and extract what the build needs.
+
+Accepts plain 2048-byte images and raw CD images (MDF/BIN with 2352-byte sectors,
+with or without 96 bytes of subchannel data). Raw images are converted to a
+2048-byte copy because the runtime reads plain sectors only. The original is
+opened read-only.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import struct
+
+
+# The program names its own save folder. Copies patched in 2001 boot the unchanged
+# program under another file name, so the name in SYSTEM.CNF alone proves nothing.
+PROGRAMS = {b"/BASLUS-20174RUMRAC": ("SLUS_201.74", "SLUS-20174", "NTSC")}
+SYNC = b"\0" + b"\xff" * 10 + b"\0"
+PVD = b"\x01CD001"
+
+
+def layout(path):
+    """Return (sector size, user data offset) after checking the volume descriptor."""
+    with path.open("rb") as f:
+        size = path.stat().st_size
+        for stride in (2048, 2352, 2448):
+            f.seek(16 * stride)
+            head = f.read(64)
+            if stride == 2048:
+                if head.startswith(PVD) and size % stride == 0:
+                    return stride, 0
+            elif head.startswith(SYNC) and size % stride == 0:
+                offset = {1: 16, 2: 24}.get(head[15])
+                if offset and head[offset:].startswith(PVD):
+                    return stride, offset
+    raise ValueError(f"{path.name}: unknown sector layout or no ISO 9660 volume")
+
+
+def convert(source, target):
+    """Write the user data of a raw image. Reports sectors whose data does not fit 2048 bytes."""
+    stride, offset = layout(source)
+    if stride == 2048:
+        raise ValueError("The image already has plain sectors")
+    count = source.stat().st_size // stride
+    form2 = bad = 0
+    part = target.with_name(target.name + ".part")
+    with source.open("rb") as src, part.open("wb") as dst:
+        for _ in range(count):
+            raw = src.read(stride)
+            if not raw.startswith(SYNC):
+                bad += 1
+            if raw[15] == 2 and raw[18] & 0x20:
+                form2 += 1
+            dst.write(raw[offset:offset + 2048])
+    part.replace(target)
+    return {"sector": stride, "offset": offset, "sectors": count, "form2": form2, "bad_sync": bad}
+
+
+class Image:
+    def __init__(self, path):
+        if layout(path)[0] != 2048:
+            raise ValueError("Raw sectors: run disc.py convert first")
+        self.file = path.open("rb")
+        self.size = path.stat().st_size
+        pvd = self.read(16 * 2048, 2048)
+        self.volume = pvd[40:72].decode("ascii", "replace").strip()
+        self.sectors, = struct.unpack_from("<I", pvd, 80)
+        self.files = {}
+        self._walk(*struct.unpack_from("<I4xI", pvd, 158), "", 0)
+
+    def read(self, at, size):
+        if at + size > self.size:
+            raise ValueError("Truncated image")
+        self.file.seek(at)
+        return self.file.read(size)
+
+    def _walk(self, sector, size, prefix, depth):
+        if depth > 8 or size > 16 << 20:
+            raise ValueError("Invalid directory tree")
+        data = self.read(sector * 2048, size)
+        at = 0
+        while at < size:
+            length = data[at]
+            if not length:
+                at = (at // 2048 + 1) * 2048
+                continue
+            start, count = struct.unpack_from("<I4xI", data, at + 2)
+            name = data[at + 33:at + 33 + data[at + 32]]
+            flags = data[at + 25]
+            at += length
+            if name in (b"\0", b"\1"):
+                continue
+            path = prefix + "/" + name.decode("ascii").split(";")[0]
+            if flags & 2:
+                self._walk(start, count, path, depth + 1)
+            else:
+                self.files[path.upper()] = start, count
+
+    def get(self, path):
+        start, count = self.files[path.upper()]
+        return self.read(start * 2048, count)
+
+
+def inspect(path):
+    image = Image(path)
+    config = dict(re.findall(r"^\s*(\w+)\s*=\s*(\S+)", image.get("/SYSTEM.CNF").decode("ascii", "replace"), re.M))
+    boot = re.fullmatch(r"cdrom0:\\?([\w.]+);1", config.get("BOOT2", ""), re.I)
+    if not boot or "/" + boot[1].upper() not in image.files:
+        raise ValueError(f"No boot program: BOOT2 = {config.get(BOOT2)}")
+    boot = boot[1].upper()
+    program = image.get("/" + boot)
+    if program[:7] != b"\x7fELF\1\1\1" or struct.unpack_from("<HH", program, 16) != (2, 8):
+        raise ValueError(f"{boot} is not a MIPS program")
+    known = [names for mark, names in PROGRAMS.items() if mark in program]
+    if not known:
+        raise ValueError(f"{boot} is not a supported Rumble Racing program")
+    name, serial, video = known[0]
+    if config.get("VMODE", video).upper() != video:
+        raise ValueError(f"Unexpected video mode {config[VMODE]}")
+    if "/GLBLDATA.PS2" not in image.files or not any(f.startswith("/DATA/") for f in image.files):
+        raise ValueError("Missing Rumble Racing data files")
+    digest = lambda data: hashlib.sha256(data).hexdigest()
+    code = {f: digest(image.get(f)) for f, (_, size) in sorted(image.files.items())
+            if size <= 8 << 20 and (f.endswith(".IRX") or image.get(f)[:4] == b"\x7fELF")}
+    return image, program, {
+        "serial": serial, "version": config.get("VER"), "video": video, "volume": image.volume,
+        "volume_sectors": image.sectors, "image_sectors": image.size // 2048,
+        "files": len(image.files), "boot": boot, "program": name, "sha256": digest(program), "entry": struct.unpack_from("<I", program, 24)[0],
+        "code": code}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    for name in ("inspect", "list", "extract", "convert"):
+        p = sub.add_parser(name)
+        p.add_argument("image", type=Path)
+        if name in ("extract", "convert"):
+            p.add_argument("output", type=Path)
+    args = parser.parse_args()
+    if args.action == "convert":
+        print(json.dumps(convert(args.image, args.output)))
+        return
+    image, program, report = inspect(args.image)
+    if args.action == "list":
+        for path, (start, size) in sorted(image.files.items()):
+            print(f"{start:8} {size:10} {path}")
+        return
+    print(json.dumps(report, indent=2))
+    if args.action == "extract":
+        args.output.mkdir(parents=True, exist_ok=True)
+        (args.output / report["program"]).write_bytes(program)
+        (args.output / "disc.json").write_text(json.dumps(report, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()

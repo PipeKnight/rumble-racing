@@ -64,6 +64,8 @@ def main():
     parser.add_argument("--frames", type=int, default=1200)
     parser.add_argument("--cores", type=int, nargs="+", default=[0, 2], help="how many of the allowed cores; 0: all")
     parser.add_argument("--scales", type=int, nargs="+", default=[1, 2])
+    parser.add_argument("--watch", action="store_true", help="note what the threads wait for when a frame takes 200 ms (tools/watch_stalls.py)")
+    parser.add_argument("--watch-stop", metavar="NAME:MS", help="test of --watch: hold one thread once")
     parser.add_argument("--check-state", action="store_true", help="save a state at the end of the unmeasured runs")
     args = parser.parse_args()
     work = args.work.resolve()
@@ -91,6 +93,9 @@ def main():
                    "--misses", "misses.txt", *inputs]
         if save:
             command += ["--save-state", f"{end - 10}:{folder / 'state.bin'}"]
+        if args.watch or args.watch_stop:
+            command = [sys.executable, "-B", ROOT / "tools/watch_stalls.py", "--log", folder / "stalls.json",
+                       *(["--stop", args.watch_stop] if args.watch_stop else []), "--", *command]
         with (folder / "run.log").open("wb") as log:
             subprocess.run([str(c) for c in command], cwd=folder, env=env, stdout=log, stderr=subprocess.STDOUT, check=True,
                            timeout=400, preexec_fn=lambda: os.sched_setaffinity(0, cores))

@@ -42,8 +42,12 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   It builds on [ps2-web-recomp](https://github.com/snuri00/ps2-web-recomp) (MIT).
 - Entry scanner scripts from [gt4-staticrecomp](https://github.com/AlexWooz/gt4-staticrecomp)
   (MIT), fetched at a pinned revision.
-- Findings were read, and no code was taken, from
-  [RumbleRacingPC](https://github.com/Ehren1337/RumbleRacingPC) and
-  [Rumble-Racing-Android](https://github.com/PotatoRecomp/Rumble-Racing-Android) (both GPL-3.0).
+- Findings only, no code, from three projects for the same release:
+  - [RumbleRacingPC](https://github.com/Ehren1337/RumbleRacingPC) (GPL-3.0): car records and the rival list,
+    the race clock, the hash of the untouched boot program.
+  - [Rumble-Racing-Android](https://github.com/PotatoRecomp/Rumble-Racing-Android) (GPL-3.0): racer table,
+    held power-ups and their timers, a changelog of faults with their causes.
+  - [rumble-racing-pc-recomp](https://github.com/ChrisCoy/rumble-racing-pc-recomp) (no licence): the waypoint
+    graph of the game's own drivers and the twelve kinds of power-up.
 
 Not affiliated with or endorsed by Electronic Arts.

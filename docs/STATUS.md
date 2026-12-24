@@ -72,7 +72,6 @@ played by hand.
 
 Open or not looked at:
 
-- No rocket has been identified in a capture.
 - A finished cup, two players, window, controllers and performance.
 
 ## 2026-12-23 · Disc and translation

@@ -8,7 +8,7 @@ Nothing here is met until STATUS.md names the run that showed it.
 | EE translation: no rejected seeds, no unsupported instructions | seen |
 | Boot, movies, title and menus | seen headless, single race path only |
 | One race started, driven and finished; result screen | seen headless with a test driver (`race3`) |
-| Stunt landed and boost gained; tornado and rocket used in a pack | stunt, boost and tornado seen; rocket open |
+| Stunt landed and boost gained; tornado used in a pack | seen; the game has no rocket (docs/GAME.md) |
 | Music, engine, speech and effects audible and in step | open; chip output recorded, not listened to |
 | Championship progress saved and reloaded in a new process | track record reloaded; one cup race won and scored, cup progress not saved yet |
 | Two players: separate control, boost and finishing order | open, later |

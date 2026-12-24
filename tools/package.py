@@ -1,0 +1,189 @@
+"""Build the player packages of this system from a fixed list of inputs. They contain no game data and no code made from it."""
+import argparse
+import os
+from pathlib import Path
+import plistlib
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # the portable Python does not add it
+import backend
+from build import ROOT, run
+from desktop import ROUTES, TITLE, digest
+
+VERSION = "0.1.0-dev"
+NAME = "RumbleRacing"
+APP_ID = "io.github.PipeKnight.RumbleRacing"
+PROFILE = ROOT / "recomplauncher.json"
+PACKAGING = ROOT / "packaging"
+TOOLS = ("tools/backend.py", "tools/build.py", "tools/desktop.py", "tools/disc.py", "tools/entries.txt", "tools/translate.py", "tools/vu0.py")
+
+
+def text(path):
+    """A text input with the same bytes on every system, whatever line endings the checkout has."""
+    return path.read_bytes().replace(b"\r\n", b"\n")
+
+
+def portable_installer(source):
+    """The runtime's tool installer without its developer shell. It downloads Clang, CMake, Ninja and Python and checks their hashes."""
+    script = (source / "scripts/portable.ps1").read_text(encoding="utf-8-sig")
+    script = script[script.index("param("):]
+    script = script.replace("$repo = Split-Path -Parent $PSScriptRoot", "$repo = Split-Path -Parent $Dir")
+    script = script[:script.index("    @{ Name = 'mingit'")].rstrip().removesuffix(",") + "\n" + script[script.index(")\n# Space to have free"):]
+    script = script[:script.index("    if ($tool.Name -eq 'mingit')")] + script[script.index("    Set-Content -LiteralPath (Marker $tool)"):]
+    script = script[:script.index("function Write-EnvFiles")] + script[script.index("function Show-Version"):]
+    script = "\n".join(line for line in script.splitlines() if not line.strip().startswith(
+        ("Write-EnvFiles", "Show-Version 'bash'", "Show-Version 'busybox'", "Say 'Next:", "Say '  bash ")))
+    if "bypass" in script.lower() or script.count("    @{ Name = '") != 4:
+        raise RuntimeError("The runtime's tool installer has changed")
+    return script + "\n"
+
+
+def support(dest, work):
+    """Everything a package needs besides its entry point. The runtime is patched here, so players need no Git."""
+    dest.mkdir(parents=True)
+    with tempfile.TemporaryDirectory(dir=work) as temp:
+        source = Path(temp) / "native"
+        backend.prepare(source, work / "downloads", source_only=True)
+        files = [source / "CMakeLists.txt", source / "LICENSE"]
+        for folder in ("cmake", "runtime", "recomp", "host", "tests"):
+            files += [f for f in (source / folder).rglob("*") if f.is_file() and
+                      (f.suffix in (".cmake", ".cpp", ".hpp", ".wgsl", ".inc") or f.name in ("LICENSE", "NOTICE", "rcheevos-LICENSE.txt"))]
+        with zipfile.ZipFile(dest / backend.BUNDLE.name, "w") as archive:  # fixed dates: the player's build stays valid
+            for file in sorted(files, key=lambda f: f.relative_to(source).as_posix()):
+                archive.writestr(zipfile.ZipInfo(file.relative_to(source).as_posix()), text(file), compress_type=zipfile.ZIP_STORED)
+        if os.name == "nt":
+            (dest / "portable.ps1").write_text(portable_installer(source), encoding="utf-8-sig")
+    for name in ("LICENSE", "patches/LICENSE", *TOOLS, *(f"tests/{r}.route" for r in ROUTES)):
+        (dest / name).parent.mkdir(exist_ok=True)
+        (dest / name).write_bytes(text(ROOT / name))
+    (dest / "VERSION").write_text(VERSION + "\n", newline="\n")
+
+
+def smoke(program, temp):
+    version = subprocess.check_output([program, "--version"], text=True).strip()
+    if version != f"{TITLE} Recomp {VERSION}":
+        raise RuntimeError(f"Unexpected version: {version}")
+    options = subprocess.check_output([program, "--help"])
+    for flag in (b"--prepare", b"--direct", b"--controls", b"--scale", b"--vsync"):
+        if flag not in options:
+            raise RuntimeError(f"{flag.decode()} is missing from the help of {program.name}")
+    wrong = temp / "not a disc [test].iso"
+    wrong.write_bytes(bytes(40 * 2048))
+    check = subprocess.run([program, "--inspect-disc", "--disc", wrong], capture_output=True)
+    if not check.returncode or b"Error:" not in check.stderr:
+        raise RuntimeError(f"A wrong disc image was not refused: {check}")
+    print(f"{program.name}: starts, lists its options and refuses a wrong disc image", flush=True)
+
+
+def windows(stage, app, output):
+    payload = stage / "support.zip"
+    with zipfile.ZipFile(payload, "w", compression=zipfile.ZIP_STORED) as archive:  # readable for virus scanners
+        for file in sorted((app / "support").rglob("*")):
+            if file.is_file():
+                archive.write(file, file.relative_to(app / "support"))
+    compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    program = output / f"{NAME}-Windows-x64.exe"
+    run(compiler, "/nologo", "/target:exe", "/platform:x64", "/optimize+", "/r:System.Windows.Forms.dll", "/r:System.IO.Compression.dll",
+        "/r:System.IO.Compression.FileSystem.dll", f"/win32icon:{PACKAGING / 'icon.ico'}", f"/resource:{payload},Support", f"/out:{program}", PACKAGING / "Launcher.cs")
+    bundle = output / f"{NAME}-Easy-Setup-Windows-x64.zip"
+    with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.write(program, program.name)
+        archive.write(PROFILE, PROFILE.name)
+    with zipfile.ZipFile(bundle) as archive:
+        archive.extractall(stage / "extracted")
+    if digest(stage / "extracted" / program.name) != digest(program):
+        raise RuntimeError("The ZIP holds a different program")
+    smoke(stage / "extracted" / program.name, stage)
+    return [program, bundle]
+
+
+def linux(stage, app, output, cache):
+    (app / "AppRun").write_bytes(text(PACKAGING / "AppRun"))
+    (app / "AppRun").chmod(0o755)
+    entry = app / f"usr/share/applications/{APP_ID}.desktop"
+    entry.parent.mkdir(parents=True)
+    entry.write_text(f"[Desktop Entry]\nType=Application\nName={TITLE} Recomp\nExec=AppRun\nIcon=rumble-racing\n"
+                     "Categories=Game;SportsGame;\nTerminal=true\n")
+    (app / entry.name).symlink_to(entry.relative_to(app))
+    run("rsvg-convert", "-w", "256", "-h", "256", PACKAGING / "icon.svg", "-o", app / "rumble-racing.png")
+    (app / ".DirIcon").symlink_to("rumble-racing.png")
+    (app / "usr/share/metainfo").mkdir(parents=True)
+    (app / f"usr/share/metainfo/{APP_ID}.appdata.xml").write_bytes(text(PACKAGING / "appdata.xml"))
+    source = "https://github.com/AppImage/"
+    tool = backend.fetch(cache, "appimagetool", source + "appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage",
+                         "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03")
+    runtime = backend.fetch(cache, "runtime-x86_64", source + "type2-runtime/releases/download/continuous/runtime-x86_64",
+                            "617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46")
+    tool.chmod(0o755)
+    os.environ.update(ARCH="x86_64", APPIMAGE_EXTRACT_AND_RUN="1")
+    image, bundle = output / f"{NAME}-Linux-x64.AppImage", output / f"{NAME}-Linux-x64.tar.gz"
+    run(tool, "--runtime-file", runtime, app, image)
+    with tarfile.open(bundle, "w:gz") as archive:
+        archive.add(app, arcname=NAME)
+    run("tar", "-xzf", bundle, "-C", stage)
+    smoke(stage / NAME / "AppRun", stage)
+    smoke(image, stage)
+    return [image, bundle]
+
+
+def macos(stage, app, output):
+    folder = stage / "distribution"
+    contents = folder / f"{NAME}.app/Contents"
+    (contents / "MacOS").mkdir(parents=True)
+    (app / "support").rename(contents / "Resources")
+    (contents / "Resources/AppRun").write_bytes(text(PACKAGING / "AppRun"))
+    shutil.copyfile(PACKAGING / "icon.icns", contents / "Resources/icon.icns")
+    run("iconutil", "-c", "iconset", "-o", stage / "check.iconset", contents / "Resources/icon.icns")  # Apple's own reader accepts it
+    run("clang", "-arch", "arm64", "-mmacosx-version-min=15.0", "-Wall", "-Werror", PACKAGING / "MacLauncher.c", "-o", contents / "MacOS" / NAME)
+    (contents / "Info.plist").write_bytes(plistlib.dumps({
+        "CFBundleName": f"{TITLE} Recomp", "CFBundleExecutable": NAME, "CFBundleIconFile": "icon", "CFBundleIdentifier": "io.github.pipeknight.rumble-racing",
+        "CFBundlePackageType": "APPL", "CFBundleShortVersionString": VERSION.split("-")[0], "CFBundleVersion": "1",
+        "LSMinimumSystemVersion": "15.0"}))
+    run("codesign", "--force", "--sign", "-", contents.parent)
+    run("codesign", "--verify", "--strict", contents.parent)
+    image, bundle, mount = output / f"{NAME}-macOS-arm64.dmg", output / f"{NAME}-macOS-arm64.zip", stage / "mount"
+    run("hdiutil", "create", "-quiet", "-ov", "-volname", NAME, "-srcfolder", folder, "-format", "UDZO", image)
+    run("hdiutil", "attach", "-quiet", "-readonly", "-nobrowse", "-mountpoint", mount, image)
+    try:
+        smoke(mount / f"{NAME}.app/Contents/MacOS" / NAME, stage)
+    finally:
+        run("hdiutil", "detach", "-quiet", mount)
+    with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.write(PROFILE, PROFILE.name)
+        for file in sorted(contents.rglob("*")):
+            if file.is_file():
+                archive.write(file, file.relative_to(folder))
+    run("unzip", "-q", bundle, "-d", stage / "unpacked")
+    run("codesign", "--verify", "--strict", stage / f"unpacked/{NAME}.app")
+    smoke(stage / f"unpacked/{NAME}.app/Contents/MacOS" / NAME, stage)
+    return [image, bundle]
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--work", type=Path, default=ROOT / "local")
+    work = p.parse_args().work.resolve()
+    output = work / "packages"
+    shutil.rmtree(output, ignore_errors=True)
+    output.mkdir(parents=True)
+    with tempfile.TemporaryDirectory(dir=work, prefix="package test [1] ") as temp:
+        stage = Path(temp)
+        support(stage / "AppDir/support", work)
+        if sys.platform == "win32":
+            files = windows(stage, stage / "AppDir", output)
+        elif sys.platform == "darwin":
+            files = macos(stage, stage / "AppDir", output)
+        else:
+            files = linux(stage, stage / "AppDir", output, work / "downloads")
+    sums = "".join(f"{digest(f)}  {f.name}\n" for f in files)
+    (output / "SHA256SUMS").write_text(sums, newline="\n")
+    print(sums, end="")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,9 +1,9 @@
 """Recognise a Rumble Racing disc image by its contents and extract what the build needs.
 
 Accepts plain 2048-byte images and raw CD images (MDF/BIN with 2352-byte sectors,
-with or without 96 bytes of subchannel data). Raw images are converted to a
-2048-byte copy because the runtime reads plain sectors only. The original is
-opened read-only.
+with or without 96 bytes of subchannel data). Raw images are recognised as they are
+and converted to a 2048-byte copy because the runtime reads plain sectors only.
+The original is opened read-only.
 """
 import argparse
 import hashlib
@@ -16,6 +16,7 @@ import struct
 # The program names its own save folder. Copies patched in 2001 boot the unchanged
 # program under another file name, so the name in SYSTEM.CNF alone proves nothing.
 PROGRAMS = {b"/BASLUS-20174RUMRAC": ("SLUS_201.74", "SLUS-20174", "NTSC")}
+KNOWN = "e3c2c19b5fdeeac9fb1f5a9b893346e7892e564796fa2f74fc40ae17a8ade594"  # the unchanged boot program
 SYNC = b"\0" + b"\xff" * 10 + b"\0"
 PVD = b"\x01CD001"
 
@@ -59,10 +60,9 @@ def convert(source, target):
 
 class Image:
     def __init__(self, path):
-        if layout(path)[0] != 2048:
-            raise ValueError("Raw sectors: run disc.py convert first")
+        self.stride, self.offset = layout(path)
         self.file = path.open("rb")
-        self.size = path.stat().st_size
+        self.size = path.stat().st_size // self.stride * 2048  # of the user data
         pvd = self.read(16 * 2048, 2048)
         self.volume = pvd[40:72].decode("ascii", "replace").strip()
         self.sectors, = struct.unpack_from("<I", pvd, 80)
@@ -72,8 +72,14 @@ class Image:
     def read(self, at, size):
         if at + size > self.size:
             raise ValueError("Truncated image")
-        self.file.seek(at)
-        return self.file.read(size)
+        if self.stride == 2048:
+            self.file.seek(at)
+            return self.file.read(size)
+        data, first = bytearray(), at // 2048
+        for sector in range(first, (at + size + 2047) // 2048):
+            self.file.seek(sector * self.stride + self.offset)
+            data += self.file.read(2048)
+        return bytes(data[at - first * 2048:at - first * 2048 + size])
 
     def _walk(self, sector, size, prefix, depth):
         if depth > 8 or size > 16 << 20:
@@ -107,7 +113,7 @@ def inspect(path):
     config = dict(re.findall(r"^\s*(\w+)\s*=\s*(\S+)", image.get("/SYSTEM.CNF").decode("ascii", "replace"), re.M))
     boot = re.fullmatch(r"cdrom0:\\?([\w.]+);1", config.get("BOOT2", ""), re.I)
     if not boot or "/" + boot[1].upper() not in image.files:
-        raise ValueError(f"No boot program: BOOT2 = {config.get(BOOT2)}")
+        raise ValueError(f"No boot program: BOOT2 = {config.get('BOOT2')}")
     boot = boot[1].upper()
     program = image.get("/" + boot)
     if program[:7] != b"\x7fELF\1\1\1" or struct.unpack_from("<HH", program, 16) != (2, 8):
@@ -117,7 +123,7 @@ def inspect(path):
         raise ValueError(f"{boot} is not a supported Rumble Racing program")
     name, serial, video = known[0]
     if config.get("VMODE", video).upper() != video:
-        raise ValueError(f"Unexpected video mode {config[VMODE]}")
+        raise ValueError(f"Unexpected video mode {config['VMODE']}")
     if "/GLBLDATA.PS2" not in image.files or not any(f.startswith("/DATA/") for f in image.files):
         raise ValueError("Missing Rumble Racing data files")
     digest = lambda data: hashlib.sha256(data).hexdigest()
@@ -128,6 +134,12 @@ def inspect(path):
         "volume_sectors": image.sectors, "image_sectors": image.size // 2048,
         "files": len(image.files), "boot": boot, "program": name, "sha256": digest(program), "entry": struct.unpack_from("<I", program, 24)[0],
         "code": code}
+
+
+def known(report):
+    """Only the program this project has been tested with; another version would stop somewhere in the game."""
+    if report["sha256"] != KNOWN:
+        raise ValueError(f"This disc holds another version of the game's program ({report['sha256'][:16]}). Expected SLUS-20174, version 1.00")
 
 
 def main():

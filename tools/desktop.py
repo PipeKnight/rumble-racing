@@ -1,0 +1,272 @@
+"""Build Rumble Racing from the player's own disc image and play it: window, controllers, memory card.
+
+The first start (or --prepare) translates and compiles the game, then plays the start of a race unseen so that every vector program is
+compiled before the player needs it. Later starts verify the files and go straight to the game."""
+import argparse
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # an isolated Python does not add it
+import backend
+from build import EXE, ROOT
+import disc as discs
+
+TITLE = "Rumble Racing"
+DATA = "RUMBLE_RACING_DATA"
+CARD = "RumbleRacing.ps2"
+LIB = ".dll" if os.name == "nt" else ".dylib" if sys.platform == "darwin" else ".so"
+# From power-on with a blank card into a race with eight cars.
+ROUTES = {"prepare": 9000}
+ENTRIES = ROOT / "tools/entries.txt"  # code addresses the translator cannot find by itself; made by tools/build.py --scan
+RUNNER = "build/ps2run" + EXE
+
+
+class WrongDisc(ValueError):
+    pass
+
+
+def progress(part, text):
+    """RecompLauncher shows these lines during its setup step."""
+    print(f"progress {part:.2f} {text}", flush=True)
+
+
+def digest(path):
+    value = hashlib.sha256()
+    with path.open("rb") as file:
+        while block := file.read(1 << 20):
+            value.update(block)
+    return value.hexdigest()
+
+
+@contextmanager
+def locked(folder):
+    """One setup at a time; a second start waits for the first."""
+    folder.mkdir(parents=True, exist_ok=True)
+    with (folder / "setup.lock").open("a+b") as handle:
+        if os.name == "nt":
+            import msvcrt
+            deadline = time.monotonic() + 1800
+            while True:
+                try:
+                    handle.seek(0)
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                    break
+                except OSError:
+                    if time.monotonic() > deadline:
+                        raise RuntimeError("Another setup is still running")
+                    time.sleep(0.5)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
+def installed(slot):
+    try:
+        receipt = json.loads((slot / "ready.json").read_text())
+        return RUNNER in receipt and all(digest(slot / name) == value for name, value in receipt.items())
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def environment(slot, compiler, api="auto"):
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PS2_")}
+    env.update(PS2_EE_LIVE="0", PS2_VU_LIVE=str(slot / "vu"), PS2_VU_LIVE_DRAIN="1", PS2_VU_CXX=str(compiler),
+               PS2_WHEEL_FFB="off", PS2_WINDOW_TITLE=TITLE, PS2_NO_LOG_COPY="1")
+    if api == "software":
+        env["PS2_GS"] = "cpu"
+    elif api != "auto":
+        env["PS2_GPU_BACKEND"] = api
+    return env
+
+
+def warm(slot, command, compiler):
+    """Compile the vector programs. The software renderer draws only now and then, so no graphics card is needed."""
+    (slot / "vu").mkdir(exist_ok=True)
+    env = environment(slot, compiler, "software")
+    env.update(PS2_TEST_DRAW_EVERY="1000", PS2_VU_LIVE_PRIORITY="normal", PS2_VU_LIVE_JOBS="2")
+    programs = 0
+    for part, name, frames in ((0.75, "prepare", ROUTES["prepare"]), (0.98, "reload", 1)):
+        progress(part, "Checking the vector programs" if name == "reload" else "Preparing the vector programs")
+        presses = []
+        if name in ROUTES:
+            for line in (ROOT / f"tests/{name}.route").read_text().splitlines():
+                if line.split("#")[0].strip():
+                    presses += ["--press", line.split("#")[0].strip()]
+        with tempfile.TemporaryDirectory(dir=slot) as temp:
+            log = slot / f"warm-{name}.log"
+            with log.open("wb") as stream:
+                subprocess.run([*command, "--game-dir", temp, "--quick-dir", temp, "--no-record", "--misses", Path(temp) / "misses.txt",
+                                "--memcard", str(Path(temp) / "card.ps2"), "--rtc", "17000",  # the clock the route was recorded with
+                                "--frames", str(frames), *presses], env=env, stdout=stream, stderr=subprocess.STDOUT, check=True,
+                               timeout=3600)
+            missed = (Path(temp) / "misses.txt").exists()
+        text = log.read_text(errors="replace")
+        if missed or f"stopped after {frames} frames" not in text or "frame limit reached" not in text:
+            raise RuntimeError(f"The game stopped early while preparing; see {log}")
+        if "did not finish compiling" in text or "building failed" in text:
+            raise RuntimeError(f"A vector program could not be compiled; see {log}")
+        programs += sum(int(n) for n in re.findall(r"\] (\d+) new vector programs compiled in ", text))
+    loaded = re.search(r"\] loaded (\d+) compiled vector programs from ", text)
+    if not programs or not loaded or int(loaded[1]) != programs:
+        raise RuntimeError(f"{programs} vector programs were compiled, but the next start loaded {loaded[1] if loaded else 'none'}")
+    print(f"{programs} vector programs ready", flush=True)
+
+
+def runner_command(slot, info, image):
+    return [str(slot / RUNNER), str(slot / "game" / info["program"]), "--disc", str(image), info["video"]]
+
+
+def digest_of(report):
+    """Names the converted copy after the contents of the disc, not after the build."""
+    return hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()[:12]
+
+
+def setup(args):
+    compiler = shutil.which(os.environ.get("CXX", "clang++"))
+    if not compiler:
+        raise RuntimeError("Clang (clang++) is missing; the README names the tools each system needs")
+    base = args.setup_dir
+    try:
+        source, elf, report = discs.inspect(args.disc)
+        discs.known(report)
+    except ValueError as error:
+        raise WrongDisc(error)
+    key = hashlib.sha256(elf)
+    key.update(backend.revision().encode())
+    key.update(subprocess.check_output([compiler, "--version"]))
+    for name in ("build.py", "disc.py", "desktop.py", "translate.py", "vu0.py", "entries.txt"):
+        key.update((ROOT / "tools" / name).read_bytes())
+    slot = base / key.hexdigest()[:20]
+    program, serial = report["program"], report["serial"]
+    info = {"program": program, "video": "--" + report["video"].lower()}
+    image = args.disc
+    if source.stride != 2048:  # raw CD sectors: kept once as a plain image, whatever the build
+        image = base / f"{serial}-{digest_of(report)}.iso"
+    if installed(slot) and (image == args.disc or image.is_file()):
+        print("Using the verified build", flush=True)
+        return slot, info, image, compiler
+    if args.direct:
+        raise RuntimeError("The game is not prepared yet, or its files changed; run --prepare")
+    progress(0.01, f"Reading {TITLE} {serial}")
+    (slot / "game").mkdir(parents=True, exist_ok=True)
+    (slot / "game" / program).write_bytes(elf)
+    (slot / "game/disc.json").write_text(json.dumps(report, indent=2))
+    if image != args.disc and not image.is_file():
+        progress(0.02, "Converting the disc image")
+        discs.convert(args.disc, image)
+    (slot / "ready.json").unlink(missing_ok=True)
+    progress(0.03, "Translating the game")
+    with subprocess.Popen([sys.executable, "-I", "-B", ROOT / "tools/build.py", "--work", slot, "--downloads", base / "downloads", "--jobs", str(args.jobs),
+                           "--entries", ENTRIES, "--simd", args.cpu], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, encoding="utf-8", errors="replace") as build:
+        shown = 0.0
+        for line in build.stdout:
+            step = re.match(r"\[(\d+)/(\d+)\] ", line)
+            if not step:
+                print(line, end="", flush=True)
+            elif int(step[2]) > 80 and int(step[1]) / int(step[2]) >= shown + 0.01:  # the runner, not the small translator
+                shown = int(step[1]) / int(step[2])
+                progress(0.05 + 0.68 * shown, f"Compiling the game, {step[1]} of {step[2]}")
+    if build.returncode:
+        raise RuntimeError("The game could not be built; the messages above say why")
+    if (slot / "vu").exists():
+        shutil.rmtree(slot / "vu")  # may hold a half-written library from an interrupted setup
+    warm(slot, runner_command(slot, info, image), compiler)
+    files = [slot / RUNNER, slot / "game" / program, *(slot / "build").glob("*.dll"), *(slot / "vu").glob("*" + LIB)]
+    part = slot / "ready.part"
+    part.write_text(json.dumps({f.relative_to(slot).as_posix(): digest(f) for f in files}, indent=2))
+    part.replace(slot / "ready.json")
+    for old in base.glob("*/ready.json"):  # an update leaves the former build unused
+        if old.parent != slot and re.fullmatch("[0-9a-f]{20}", old.parent.name):
+            shutil.rmtree(old.parent, ignore_errors=True)
+    return slot, info, image, compiler
+
+
+def play(args, slot, info, image, compiler):
+    data = args.data_dir
+    (data / "logs").mkdir(parents=True, exist_ok=True)
+    env = environment(slot, compiler, args.api)
+    env.update(PS2_KEYS=str(data / "keys.ini"), PS2_PAD_PROFILE=args.controls)
+    if args.size:
+        env["PS2_WINDOW_SIZE"] = args.size
+    if args.presentation == "sdl":
+        env["PS2_SDL_RENDERER"] = "1"
+    if args.vsync:
+        env.update(PS2_PRESENT_MODE="fifo" if args.vsync == "on" else "immediate", SDL_RENDER_VSYNC="1" if args.vsync == "on" else "0")
+    if args.scale == "low-spec":
+        env.update(PS2_AUTO_SCALE="0", PS2_SCALE="1", PS2_NO_VU_THREAD="1", PS2_HW_CHECK_THREADS="0", PS2_VU_LIVE_JOBS="1")
+    elif args.scale:
+        env.update(PS2_SCALE="2" if args.scale == "auto" else args.scale, PS2_AUTO_SCALE="1" if args.scale == "auto" else "0")
+    command = [*runner_command(slot, info, image), "--game-dir", str(data), "--quick-dir", str(data),
+               "--fullscreen" if args.fullscreen else "--window"]
+    if not args.no_card:
+        command += ["--memcard", str(data / CARD)]
+    if args.frames:
+        command += ["--frames", str(args.frames), "--no-record"]
+    log = data / "logs" / (time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}.log")
+    print(f"Session log: {log}", flush=True)
+    with log.open("wb") as stream:
+        code = subprocess.run(command, env=env, cwd=data, stdout=stream, stderr=subprocess.STDOUT).returncode
+    if code:
+        raise RuntimeError(f"The game ended with an error ({code}); see {log}")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("--disc", type=Path, required=True, help="your disc image: .iso, or .bin and .mdf with raw CD sectors")
+    p.add_argument("--data-dir", type=Path, default=Path(os.environ.get(DATA, ROOT / "local/player")), help="memory card, keys, quick saves, logs")
+    p.add_argument("--setup-dir", type=Path, help="the compiled game; default: cache/setup in the data folder")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--inspect-disc", action="store_true", help="only check the disc image")
+    mode.add_argument("--prepare", action="store_true", help="set the game up without starting it")
+    mode.add_argument("--direct", action="store_true", help="start a prepared game; never build")
+    p.add_argument("--jobs", type=int, default=max(1, min(6, os.cpu_count() or 1)))
+    p.add_argument("--cpu", choices=("auto", "avx2", "sse4.1", "sse2"), default="auto")
+    p.add_argument("--api", choices=("auto", "vulkan", "dx12", "software"), default="auto")
+    p.add_argument("--presentation", choices=("standard", "sdl"), default="standard")
+    p.add_argument("--controls", choices=("classic", "racing-triggers", "wheel"), default="classic")
+    p.add_argument("--scale", choices=("auto", "1", "2", "3", "4", "low-spec"), help="default: the choice in the F1 menu")
+    p.add_argument("--size", metavar="WIDTHxHEIGHT")
+    p.add_argument("--fullscreen", action="store_true")
+    p.add_argument("--vsync", choices=("on", "off"))
+    p.add_argument("--no-card", action="store_true")
+    p.add_argument("--frames", type=int, help="stop after this many frames")
+    args = p.parse_args()
+    size = re.fullmatch(r"(\d{3,4})x(\d{3,4})", args.size) if args.size else None
+    if args.size and not (size and 320 <= int(size[1]) <= 7680 and 240 <= int(size[2]) <= 4320):
+        p.error("--size takes a window size such as 1280x960")
+    if args.jobs < 1 or (args.frames is not None and args.frames < 1):
+        p.error("--jobs and --frames take positive numbers")
+    args.disc = args.disc.resolve(strict=True)
+    if args.inspect_disc:
+        _, _, report = discs.inspect(args.disc)
+        discs.known(report)
+        print(report["serial"])
+        return
+    args.data_dir = args.data_dir.resolve()
+    args.setup_dir = (args.setup_dir or args.data_dir / "cache/setup").resolve()
+    with locked(args.setup_dir):
+        ready = setup(args)
+        if not args.prepare:
+            play(args, *ready)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except WrongDisc as error:
+        if "--prepare" in sys.argv:
+            print(f"wrong-input game {error}", flush=True)
+        sys.exit(f"{TITLE}: Error: {error}")
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
+        sys.exit(f"{TITLE}: Error: {error}")

@@ -1,0 +1,36 @@
+#!/bin/sh
+set -eu
+dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+prompt="Select your Rumble Racing disc image (USA, SLUS-20174)"
+if [ "$(uname -s)" = Darwin ]; then
+    root="$dir"
+    export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+    data="${RUMBLE_RACING_DATA:-$HOME/Library/Application Support/RumbleRacingRecomp}"
+else
+    root="$dir/support"
+    data="${RUMBLE_RACING_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/RumbleRacingRecomp}"
+fi
+export RUMBLE_RACING_DATA="$data"
+if [ "${1:-}" = --version ]; then
+    echo "Rumble Racing Recomp $(cat "$root/VERSION")"
+    exit 0
+fi
+if [ "$#" = 0 ]; then
+    # Started without options: use the disc image of the last time, or ask.
+    disc=$(cat "$data/disc.txt" 2>/dev/null || true)
+    if [ ! -f "$disc" ]; then
+        if [ "$(uname -s)" = Darwin ]; then
+            disc=$(osascript -e "POSIX path of (choose file with prompt \"$prompt\")") || exit 0
+        elif command -v zenity >/dev/null; then
+            disc=$(zenity --file-selection --title="$prompt" --file-filter='*.iso *.ISO *.bin *.BIN *.mdf *.MDF') || exit 0
+        else
+            echo "Start with --disc IMAGE.iso (see --help)" >&2
+            exit 2
+        fi
+        python3 -I -B "$root/tools/desktop.py" --inspect-disc --disc "$disc"
+        mkdir -p "$data"
+        printf '%s\n' "$disc" > "$data/disc.txt"
+    fi
+    set -- --disc "$disc"
+fi
+exec python3 -I -B "$root/tools/desktop.py" "$@"

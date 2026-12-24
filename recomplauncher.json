@@ -1,0 +1,47 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Rumble Racing Recomp",
+  "repo": "PipeKnight/rumble-racing",
+  "inputs": [{
+    "id": "game",
+    "label": "Your PS2 disc image (ISO): Rumble Racing, USA (SLUS-20174)",
+    "formats": [{"type": "file", "extensions": ["iso", "bin", "mdf"]}],
+    "check": {"iso9660": "GLBLDATA.PS2", "ids": ["SLUS-20174"]}
+  }],
+  "prepare": {
+    "program": ["RumbleRacing-Windows-x64.exe", "RumbleRacing-Linux-x64.AppImage", "RumbleRacing.app"],
+    "args": ["--prepare", "--disc", "{input:game}", "--data-dir", "{data}", "--setup-dir", "{data}/cache/setup"],
+    "label": "Compile the game from your disc and prepare its vector programs"
+  },
+  "start": {
+    "program": ["RumbleRacing-Windows-x64.exe", "RumbleRacing-Linux-x64.AppImage", "RumbleRacing.app"],
+    "args": ["--direct", "--disc", "{input:game}", "--data-dir", "{data}", "--setup-dir", "{data}/cache/setup"]
+  },
+  "settings": [
+    {
+      "id": "display", "label": "Display mode", "in": "args",
+      "choices": [
+        {"label": "Windowed", "args": []},
+        {"label": "Fullscreen", "args": ["--fullscreen"]}
+      ]
+    },
+    {
+      "id": "render-scale", "label": "Internal resolution", "in": "args",
+      "choices": [
+        {"label": "As set in the game's F1 menu", "args": []},
+        {"label": "Native PS2", "args": ["--scale", "1"]},
+        {"label": "2x", "args": ["--scale", "2"]}
+      ]
+    },
+    {
+      "id": "controller-layout", "label": "Controller layout", "in": "args",
+      "choices": [
+        {"label": "Classic", "args": ["--controls", "classic"]},
+        {"label": "Racing triggers (stunts: Back + right bumper)", "args": ["--controls", "racing-triggers"]}
+      ]
+    }
+  ],
+  "saves": ["{data}/RumbleRacing.ps2", "{data}/keys.ini"],
+  "folders": {"logs": [{"path": "{data}/logs"}]}
+}

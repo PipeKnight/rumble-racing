@@ -2,6 +2,21 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-24 · Player setup and packages
+
+`tools/package.py` builds the packages, `.github/workflows/packages.yml` does it for Windows, Linux and macOS. On Linux the unpacked
+`.tar.gz` was tested alone, in a folder with spaces and brackets, with an empty environment and a raw CD image:
+
+- The setup converts the image (same sectors as the tested ISO), translates and compiles the game, and plays from power-on with a blank card into a
+  race (`tests/prepare.route`). 33 vector programs are then ready, and a second start loads all of them. It took 548 s on four slow cores.
+- All runs of this project together have met 42 to 44 vector programs. The runner compiles the others in the background while playing.
+- `tools/check_profile.py`, which plays the launcher's part: a wrong file is refused, the game starts with every setting of
+  `recomplauncher.json` (SDL's dummy screen, software renderer, 150 frames each), and card and keys lie where the profile says.
+- `tools/check_package.py`: a made-up program is built and run with the packaged sources; the controller tests pass for three layouts.
+- The AppImage starts, lists its options and refuses a wrong disc. The Windows and macOS packages have not been built yet.
+- The translator now takes its two extra addresses from `tools/entries.txt`, so a build needs no scanner. `tools/build.py --scan` makes
+  the list anew. `tools/disc.py` accepts only the boot program tested here.
+
 ## 2026-12-24 · Speed at a race start
 
 `tools/perf.py` on an otherwise idle machine: Flip Out with all eight cars, 1,194 frames from the start grid, AVX2 runner of commit

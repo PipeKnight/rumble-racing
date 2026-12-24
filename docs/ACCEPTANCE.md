@@ -4,7 +4,7 @@ Nothing here is met until STATUS.md names the run that showed it.
 
 | Check | State |
 | --- | --- |
-| Disc recognised by contents; raw CD image converts to plain sectors | seen, one image |
+| Disc recognised by contents; raw CD image converts to plain sectors | seen, one image; an unpatched disc has not been tried |
 | EE translation: no rejected seeds, no unsupported instructions | seen |
 | Boot, movies, title and menus | seen headless, single race path only |
 | One race started, driven and finished; result screen | seen headless with a test driver (`race3`) |
@@ -15,7 +15,8 @@ Nothing here is met until STATUS.md names the run that showed it.
 | Classic pad; optional analog triggers, if the game reads pressure | open |
 | Window, 1x and 2x, 16:9 request, ultrawide bars | open |
 | 40 FPS or more on UHD 770 at 1x | open; on slow cores with a fast graphics card 1x is above 90 on average |
-| Windows, Linux and macOS packages; RecompLauncher 5 of 6 | open |
+| Windows, Linux and macOS packages | Linux seen from the package alone, without a window; others open |
+| RecompLauncher 5 of 6 | open; profile written, not submitted |
 
 Known trouble spots in the public ports, to be compared here: slowdown in busy
 scenes, `RSQRT.S` and object shadows, name-entry panel, clipping, audio driver

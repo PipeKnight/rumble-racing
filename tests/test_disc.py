@@ -69,12 +69,21 @@ class DiscTest(unittest.TestCase):
         for stride in (2352, 2448):
             for mode in (1, 2):
                 self.path.write_bytes(raw(plain(), stride, mode))
-                with self.assertRaises(ValueError):
-                    disc.Image(self.path)
                 target = self.path.with_suffix(".iso")
                 report = disc.convert(self.path, target)
                 self.assertEqual(target.read_bytes(), plain())
+                (first, elf, seen), (second, same, wanted) = disc.inspect(self.path), disc.inspect(target)
+                first.file.close(), second.file.close()
+                self.assertEqual((elf, seen), (same, wanted))
                 self.assertEqual((report["sector"], report["bad_sync"], report["form2"]), (stride, 0, 0))
+
+    def test_only_the_known_program_is_built(self):
+        self.path.write_bytes(plain())
+        image, _, report = disc.inspect(self.path)
+        image.file.close()
+        with self.assertRaisesRegex(ValueError, "another version"):
+            disc.known(report)
+        disc.known({"sha256": disc.KNOWN})
 
     def test_other_game_truncated_and_invalid_program_are_rejected(self):
         for data in (plain().replace(b"RUMRAC", b"OTHERS"), plain(program=b"junk" * 40), plain()[:-4096], b"\0" * 80000):

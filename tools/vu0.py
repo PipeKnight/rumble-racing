@@ -38,7 +38,7 @@ def main():
         raise SystemExit("The boot program does not hold the expected vector code")
     block = args.game / "vu0.bin"
     block.write_bytes(code)
-    subprocess.run([args.generator, "-", args.game / "generated", "--vu0-image", block, ",".join(f"{s:x}" for s in STARTS)], check=True)
+    subprocess.run([str(args.generator), "-", str(args.game / "generated"), "--vu0-image", str(block), ",".join(f"{s:x}" for s in STARTS)], check=True)
     if (args.game / "generated/vu1_table.cpp").read_text().count("vu0_") < len(STARTS):
         raise SystemExit("Not every program of the first vector unit was compiled")
 

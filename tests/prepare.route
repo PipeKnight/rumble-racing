@@ -1,0 +1,30 @@
+# Power-on with a blank memory card into a single race with eight cars, for the setup (tools/desktop.py). FRAME:BUTTON:FRAMES
+300:cross:8   # go on with an unformatted card
+2400:start:8
+3000:cross:8  # 1 Player
+3300:cross:8  # Single Race
+3700:cross:8  # car
+4000:cross:8  # track
+4500:cross:1900
+6420:select:8 # put the car back on the road
+6440:cross:1000
+7460:select:8
+7480:cross:1500
+5400:l1:8
+5600:l2:8
+5800:l1:8
+6000:l2:8
+6200:l1:8
+6400:l2:8
+6600:l1:8
+6800:l2:8
+7000:l1:8
+7200:l2:8
+7400:l1:8
+7600:l2:8
+7800:l1:8
+8000:l2:8
+8200:l1:8
+8400:l2:8
+8600:l1:8
+8800:l2:8

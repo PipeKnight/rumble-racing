@@ -13,6 +13,7 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
 - `tools/check_profile.py`, which plays the launcher's part: a wrong file is refused, the game starts with every setting of
   `recomplauncher.json` (SDL's dummy screen, software renderer, 150 frames each), and card and keys lie where the profile says.
 - `tools/check_package.py`: a made-up program is built and run with the packaged sources; the controller tests pass for three layouts.
+- `recomplauncher.json` lies at the top of every package, and the app icon is cut from the official cover (packaging/ICON.md).
 - The AppImage starts, lists its options and refuses a wrong disc. The Windows and macOS packages have not been built yet.
 - The translator now takes its two extra addresses from `tools/entries.txt`, so a build needs no scanner. `tools/build.py --scan` makes
   the list anew. `tools/disc.py` accepts only the boot program tested here.
@@ -34,6 +35,9 @@ The one slow frame at 1x on eight cores took 537 ms, with 28 ms of processor tim
 something while its sound went on. It did not come back: the same frame took 12 to 20 ms in the other five runs of that session, and
 ten further runs of the scene on a busy machine had no frame above 57 ms. Two of those ten started with an empty shader cache, so it is
 not the first use of a drawing program. What it waited for is unknown.
+`tools/watch_stalls.py` was then written to see it: when no frame comes for 200 ms, it notes the state, the system call and the stack of
+every thread. Holding two threads on purpose showed that it works. In ten more runs of 1,199 frames with it, on a busy machine, no frame
+took 200 ms (the longest 190 ms), so the cause is still unknown.
 
 The graphics card is far faster than a weak player's, so this says nothing about
 slow graphics hardware.

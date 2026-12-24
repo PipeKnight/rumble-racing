@@ -10,12 +10,12 @@
     "check": {"iso9660": "GLBLDATA.PS2", "ids": ["SLUS-20174"]}
   }],
   "prepare": {
-    "program": ["RumbleRacing-Windows-x64.exe", "RumbleRacing-Linux-x64.AppImage", "RumbleRacing.app"],
+    "program": ["RumbleRacing-Windows-x64.exe", "RumbleRacing-Linux-x64.AppImage", "AppRun", "RumbleRacing.app"],
     "args": ["--prepare", "--disc", "{input:game}", "--data-dir", "{data}", "--setup-dir", "{data}/cache/setup"],
     "label": "Compile the game from your disc and prepare its vector programs"
   },
   "start": {
-    "program": ["RumbleRacing-Windows-x64.exe", "RumbleRacing-Linux-x64.AppImage", "RumbleRacing.app"],
+    "program": ["RumbleRacing-Windows-x64.exe", "RumbleRacing-Linux-x64.AppImage", "AppRun", "RumbleRacing.app"],
     "args": ["--direct", "--disc", "{input:game}", "--data-dir", "{data}", "--setup-dir", "{data}/cache/setup"]
   },
   "settings": [

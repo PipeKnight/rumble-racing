@@ -8,6 +8,7 @@ import os
 import math
 from pathlib import Path
 import plistlib
+import re
 import struct
 import subprocess
 import sys
@@ -16,8 +17,9 @@ import tempfile
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the portable Python does not add it
+from launcher_zip import launcher_zip
 from icons import png_size, read_icns, read_ico
-from package import NAME, PACKAGING, PROFILE, ROOT, ROUTES, TOOLS, VERSION, text
+from package import NAME, NEXT, PACKAGING, PROFILE, ROOT, ROUTES, TOOLS, VERSION, text
 from desktop import digest
 
 EXPECTED = {"Windows-X64": (f"{NAME}-Windows-x64.exe", f"{NAME}-Easy-Setup-Windows-x64.zip"),
@@ -49,19 +51,31 @@ def windows_icon(exe):
     return f"Windows {', '.join(str(size) for size, _ in images)}"
 
 
+def linux_app(app, source):
+    """RecompLauncher unpacks the AppImage, or the tarball if need be, and reads the profile at its top."""
+    need((app / PROFILE.name).read_bytes() == text(PROFILE), f"{source}: the launcher profile is missing or differs")
+    need(os.access(app / "AppRun", os.X_OK), f"{source}: AppRun cannot be started")
+    notes, = (app / "usr/share/metainfo").glob("*.appdata.xml")
+    kind = "development" if VERSION.endswith("-dev") else "stable"
+    need(re.search(rf'<release version="{re.escape(NEXT)}" date="\d{{4}}-\d\d-\d\d" type="{kind}"/>', notes.read_text(encoding="utf-8")),
+         f"{source}: the software description names another version")
+    return linux_icon(app, source)
+
+
 def linux_icon(app, source):
     """The menu entry names an icon that lies beside it, and file managers find the same one as .DirIcon."""
     entry, = app.glob("*.desktop")
     name = next(line[5:] for line in entry.read_text(encoding="utf-8").splitlines() if line.startswith("Icon="))
     icon = (app / f"{name}.png").read_bytes()
-    need(png_size(icon) == (256, 256), f"{source}: wrong icon size")
+    need(png_size(icon) == (512, 512) and icon == (PACKAGING / "icon.png").read_bytes(), f"{source}: another icon")
     need((app / ".DirIcon").read_bytes() == icon, f"{source}: .DirIcon is another picture")
-    return f"{source} 256"
+    return f"{source} 512"
 
 
 def mac_icon(archive):
     contents = f"{NAME}.app/Contents/"
     info = plistlib.loads(archive.read(contents + "Info.plist"))
+    need(info["CFBundleShortVersionString"] == NEXT, "The macOS app names another version")
     icon = archive.read(f"{contents}Resources/{info.get('CFBundleIconFile', 'missing').removesuffix('.icns')}.icns")
     need(icon == (PACKAGING / "icon.icns").read_bytes(), "The macOS app has another icon")
     return f"macOS {', '.join(map(str, read_icns(icon).values()))}"
@@ -85,27 +99,27 @@ def main():
              and text(PROFILE) == archive.read(PROFILE.name).replace(b"\r\n", b"\n"), "Easy Setup differs from the program or the profile")
     # Virus scanners distrust programs that carry a large compressed block. The files inside must stay readable for them.
     data = exe.read_bytes()
-    with zipfile.ZipFile(exe) as archive, zipfile.ZipFile(io.BytesIO(archive.read("runtime.zip"))) as inner:
+    with launcher_zip(data) as archive, zipfile.ZipFile(io.BytesIO(archive.read("runtime.zip"))) as inner:
         need(all(f.compress_type == zipfile.ZIP_STORED for f in (*archive.infolist(), *inner.infolist())), "The program holds compressed files")
     entropy = -sum(n / len(data) * math.log2(n / len(data)) for n in collections.Counter(data).values())
     need(entropy < 6.5, f"The program looks packed: entropy {entropy:.2f} of 8")
-    need(all(t.encode("utf-16-le") in data for t in ("CompanyName", "PipeKnight", "FileDescription", "LegalCopyright", VERSION)), "Version details are missing")
+    need(all(t.encode("utf-16-le") in data for t in ("CompanyName", "PipeKnight", "FileDescription", "LegalCopyright", VERSION + "\0", NEXT + ".0")), "Version details are missing")
     print(f"{exe.name}: {len(data)} bytes, nothing compressed inside, entropy {entropy:.2f} of 8, version details present")
     icons = [windows_icon(data)]
     with tempfile.TemporaryDirectory() as temp:
         with tarfile.open(paths[f"{NAME}-Linux-x64.tar.gz"]) as archive:
             archive.extractall(temp, filter="data")
-        icons.append(linux_icon(Path(temp) / NAME, "tar.gz"))
+        icons.append(linux_app(Path(temp) / NAME, "tar.gz"))
         if sys.platform == "linux":  # the AppImage unpacks itself
             image = paths[f"{NAME}-Linux-x64.AppImage"].resolve()
             image.chmod(0o755)
             subprocess.run([image, "--appimage-extract"], cwd=temp, check=True, stdout=subprocess.DEVNULL, env=dict(os.environ, ARCH="x86_64"))
-            icons.append(linux_icon(Path(temp) / "squashfs-root", "AppImage"))
+            icons.append(linux_app(Path(temp) / "squashfs-root", "AppImage"))
     with zipfile.ZipFile(paths[f"{NAME}-macOS-arm64.zip"]) as archive:
         icons.append(mac_icon(archive))
     print("Icons, in pixels:", "; ".join(icons))
     parts = {}
-    with zipfile.ZipFile(exe) as archive:
+    with launcher_zip(data) as archive:
         parts["Windows"] = {n: archive.read(n) for n in archive.namelist() if not n.endswith("/")}
     with tarfile.open(paths[f"{NAME}-Linux-x64.tar.gz"]) as archive:
         prefix = f"{NAME}/support/"
@@ -124,7 +138,7 @@ def main():
         need(files["VERSION"].decode().strip() == VERSION, f"{system}: wrong version")
     profile = json.loads(PROFILE.read_text(encoding="utf-8"))
     for task in ("prepare", "start"):
-        need(set(profile[task]["program"]) == {exe.name, f"{NAME}-Linux-x64.AppImage", f"{NAME}.app"}, f"Wrong programs in the profile's {task}")
+        need(set(profile[task]["program"]) == {exe.name, f"{NAME}-Linux-x64.AppImage", "AppRun", f"{NAME}.app"}, f"Wrong programs in the profile's {task}")
     print(f"All packages hold the same {len(sources)} runtime sources and {len(COMMON)} support files, and nothing else")
 
 

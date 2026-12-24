@@ -69,7 +69,9 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
 - `vu-xgkick-delay` and `iop-start-args` are later fixes of ps2-native-recomp by ripsnort (`ae0af58a` and `9b54f04f`, MIT), fitted to
   the revision used here.
 - The player setup and the package tools (`tools/desktop.py`, `tools/package.py`, the `check_` tools, `tools/icons.py`, `packaging/`) come from
-  the Racing Battle project. The icon is drawn for this one.
+  the Racing Battle project.
+- The app icon is cut from the official cover of the game. That artwork belongs to its owners and is not covered by this repository's licence;
+  see [packaging/ICON.md](packaging/ICON.md).
 - [ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp) at the
   revision in `tools/backend.py`, with the shared patch stack in `patches/`.
   It builds on [ps2-web-recomp](https://github.com/snuri00/ps2-web-recomp) (MIT).

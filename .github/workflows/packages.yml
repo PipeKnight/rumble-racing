@@ -3,6 +3,10 @@ name: Packages
 on:
   workflow_dispatch:
     inputs:
+      version:
+        description: Release version, such as 0.1.0. Leave it empty for a development build. Nothing is published.
+        type: string
+        default: ""
       macos_runner:
         description: Apple Silicon runner image
         type: choice
@@ -12,8 +16,11 @@ on:
     branches: [main]
     paths: [".github/workflows/packages.yml", "packaging/**", "tools/**", "patches/**", "tests/**", recomplauncher.json, LICENSE]
 
+env:
+  RELEASE_VERSION: ${{ inputs.version }}
+
 concurrency:
-  group: packages-${{ github.ref }}
+  group: packages-${{ github.ref }}-${{ inputs.version }}
   cancel-in-progress: true
 
 permissions:
@@ -48,7 +55,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libsdl2-dev ninja-build librsvg2-bin
+          sudo apt-get install -y libsdl2-dev ninja-build
       - name: Install build tools (macOS)
         if: runner.os == 'macOS'
         run: |
@@ -63,7 +70,7 @@ jobs:
         run: |
           mkdir -p local/check
           case "$RUNNER_OS" in
-            Windows) python -m zipfile -e local/packages/RumbleRacing-Windows-x64.exe local/check/support ;;
+            Windows) python -B tools/launcher_zip.py local/packages/RumbleRacing-Windows-x64.exe local/check/support ;;
             Linux) tar -xzf local/packages/RumbleRacing-Linux-x64.tar.gz -C local/check
                    mv local/check/RumbleRacing/support local/check/support ;;
             macOS) unzip -q local/packages/RumbleRacing-macOS-arm64.zip -d local/check
@@ -119,3 +126,54 @@ jobs:
           pattern: RumbleRacing-*
           path: local/artifacts
       - run: python3 -B tools/check_artifacts.py local/artifacts
+
+  # Collects the files of a release and signs where they come from. It creates no release: that is done by hand from its result.
+  release:
+    if: inputs.version != '' && github.ref == 'refs/heads/main'
+    needs: compare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: RumbleRacing-*
+          path: artifacts
+      - name: Collect the files and their checksums
+        run: |
+          mkdir release
+          cat artifacts/*/SHA256SUMS | sort -k 2 > release/SHA256SUMS
+          find artifacts -type f ! -name SHA256SUMS -exec mv -n -t release {} +
+          cp "docs/RELEASE-$RELEASE_VERSION.md" notes.md
+          cd release
+          sha256sum --strict -c SHA256SUMS
+          test "$(ls | wc -l)" = "$(( $(wc -l < SHA256SUMS) + 1 ))"
+      - id: attestation
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-checksums: release/SHA256SUMS
+      - name: Verify the signature of every file
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUNDLE: ${{ steps.attestation.outputs.bundle-path }}
+        run: |
+          cp "$BUNDLE" release/provenance.jsonl
+          cut -c 67- release/SHA256SUMS | while read -r file; do
+            gh attestation verify "release/$file" --bundle release/provenance.jsonl --repo "$GITHUB_REPOSITORY" \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/packages.yml" --source-digest "$GITHUB_SHA"
+          done
+      - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
+        with:
+          name: release-${{ inputs.version }}
+          path: |
+            release/*
+            notes.md
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

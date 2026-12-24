@@ -1,4 +1,7 @@
 """Checks of the player setup and the package inputs. No game data. From the Racing Battle project."""
+import zipfile
+import os
+import io
 import json
 from pathlib import Path
 import re
@@ -25,7 +28,7 @@ class Player(unittest.TestCase):
         ico, icns = ((ROOT / f"packaging/icon.{kind}").read_bytes() for kind in ("ico", "icns"))
         self.assertEqual([size for size, _ in icons.read_ico(ico)], list(icons.ICO))
         self.assertEqual(icons.read_icns(icns), icons.ICNS)
-        self.assertLess(len(ico), icons.ICO_LIMIT, "Python could not open the Windows program as an archive; see tools/icons.py")
+        self.assertEqual(icons.png_size((ROOT / "packaging/icon.png").read_bytes()), (512, 512))
         for damaged in (icns[:-1], icns.replace(b"ic07", b"ic08")):
             with self.assertRaises(ValueError):
                 icons.read_icns(damaged)
@@ -54,10 +57,26 @@ class Player(unittest.TestCase):
             self.assertTrue(steps)
             self.assertLessEqual(max(int(at) + int(held) for at, _, held in steps), frames)
 
-    def test_versions_agree(self):
-        version = next(line.split("\"")[1] for line in (ROOT / "tools/package.py").read_text(encoding="utf-8").splitlines() if line.startswith("VERSION"))
-        self.assertIn(f"AssemblyInformationalVersion(\"{version}\")", (ROOT / "packaging/Launcher.cs").read_text(encoding="utf-8"))
-        self.assertIn(f"release version=\"{version.split(chr(45))[0]}\"", (ROOT / "packaging/appdata.xml").read_text(encoding="utf-8"))
+    def test_the_setup_archive_opens_with_a_large_icon_behind_it(self):
+        from launcher_zip import launcher_zip
+        inner, outer = io.BytesIO(), io.BytesIO()
+        with zipfile.ZipFile(inner, "w") as archive:
+            archive.writestr("a.txt", "inside")
+        with zipfile.ZipFile(outer, "w") as archive:
+            archive.writestr("runtime.zip", inner.getvalue())
+        with launcher_zip(b"MZ" + bytes(5000) + outer.getvalue() + bytes(300_000)) as archive:
+            self.assertEqual(archive.read("runtime.zip"), inner.getvalue())
+
+    def test_the_version_stands_in_one_place(self):
+        import package
+        for name in ("Launcher.cs", "appdata.xml"):
+            source, result = (ROOT / "packaging" / name).read_text(encoding="utf-8"), package.stamped(name).decode()
+            self.assertTrue("@NUMBER@" in source and package.NEXT not in source, f"{name} has a version of its own")
+            self.assertFalse(re.findall("@[A-Z]+@", result), name)
+        for wanted, found in (("", package.NEXT + "-dev"), (package.NEXT, package.NEXT), ("9.9.9", "")):
+            code = "import sys; sys.path.insert(0, 'tools'); import package; print(package.VERSION)"
+            result = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, env=dict(os.environ, RELEASE_VERSION=wanted), capture_output=True, text=True)
+            self.assertEqual(result.stdout.strip(), found)
 
 
 if __name__ == "__main__":

@@ -18,9 +18,9 @@ using System.Windows.Forms;
 [assembly: AssemblyDescription("Builds and starts Rumble Racing from your own PlayStation 2 disc")]
 [assembly: AssemblyCompany("PipeKnight")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 PipeKnight, MIT licence")]
-[assembly: AssemblyVersion("0.1.0.0")]
-[assembly: AssemblyFileVersion("0.1.0.0")]
-[assembly: AssemblyInformationalVersion("0.1.0-dev")]
+[assembly: AssemblyVersion("@NUMBER@.0")]
+[assembly: AssemblyFileVersion("@NUMBER@.0")]
+[assembly: AssemblyInformationalVersion("@VERSION@")]
 
 class Launcher {
     const string Title = "Rumble Racing Recomp";

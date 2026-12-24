@@ -2,6 +2,27 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-24 · Speed at a race start
+
+`tools/perf.py` on an otherwise idle machine: Flip Out with all eight cars, 1,194 frames from the start grid, AVX2 runner of commit
+17d8763, slow cores (Intel E-cores) and an RTX 4000 SFF Ada. Drawing is uncapped and leaves out the presentation to a screen. The game
+needs 59.94 frames a second, 16.7 ms each.
+
+| Cores | Scale | Average fps | 1 % low | Frames over 16.7 ms |
+| --- | --- | --- | --- | --- |
+| 8 | 1x | 102.0 | 16.4 | 1 |
+| 8 | 2x | 77.6 | 55.5 | 83 |
+| 2 | 1x | 93.5 | 63.5 | 0 |
+| 2 | 2x | 69.9 | 50.6 | 283 |
+
+The one slow frame at 1x on eight cores took 537 ms, with 28 ms of processor time, and explains the low 16.4. The runner waited for
+something while its sound went on. It did not come back: the same frame took 12 to 20 ms in the other five runs of that session, and
+ten further runs of the scene on a busy machine had no frame above 57 ms. Two of those ten started with an empty shader cache, so it is
+not the first use of a drawing program. What it waited for is unknown.
+
+The graphics card is far faster than a weak player's, so this says nothing about
+slow graphics hardware.
+
 ## 2026-12-24 · Compiled programs of the first vector unit, and speed fixes from upstream
 
 Until now the runner interpreted every program of the first vector unit, about 775 calls a frame at a race start. `tools/vu0.py` cuts
@@ -13,7 +34,6 @@ and `vu0-image`, `vu0-fixed-jumps` and `vu0-fast-calls` come from Battle Gear 3.
   identical. SSE4.1 and SSE2 give the same as AVX2. 333,258 calls compiled, none interpreted.
 - With every compiled call compared with the interpreter (`PS2_VU0_VERIFY=1`): 1,046,862 calls in 1,230 frames of a race start and
   266,204 in 1,210 frames of Stunt Challenge, no mismatch.
-- `tools/perf.py` ran through at 1x and 2x, with eight cores and with two. Its figures do not count, the machine was busy.
 - Not taken yet: the later changes that alter vector results on purpose (`upstream-vu1-round-to-zero` and what builds on it, and the
   flag fixes). They need a comparison of their own.
 

@@ -2,11 +2,16 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
-## 2026-12-24 · Stunt Challenge, scouting only
+## 2026-12-24 · Stunt Challenge
 
-Stunt Challenge on Flip Out is a solo event against a 2:30 countdown. `tools/drive.py --solo --stunt up` follows the same line as in
-the race: "Super Charged! 2000 points!", 12,000 points with 23 s left, and 30 s more on the clock for the finished lap. With
-`--stunt left` no stunt counted. Both runs drew only around captures and stopped before the end; a fully drawn one is to come.
+Stunt Challenge on Flip Out, a solo event against a 2:30 countdown: 12,000 points in 3:00, up to the result screen, which offers "Restart
+Race", "Show Replay" and "Exit Race".
+
+- Stunts land and count ("Super Charged! 2000 points!") and light the boost. The finished lap adds 30 s to the clock.
+- `tools/drive.py --solo --stunt up` follows the same line as in the race. With `--stunt left` no stunt counted.
+- The input was found while drawing only around captures and then replayed fully drawn with the software renderer (`st-1`,
+  `st-2`): same 86,016,098,427 cycles at frame 17,500.
+- The result was not saved, and the replay function was not tried.
 
 ## 2026-12-24 · Newer shared fixes
 

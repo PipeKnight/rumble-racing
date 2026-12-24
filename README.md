@@ -15,7 +15,7 @@ Requires Python 3.10+, Clang 18+, CMake, Ninja, curl, Git and SDL2 development f
 ```sh
 python3 tools/disc.py convert DISC.mdf DISC.iso   # only for raw CD images
 python3 tools/disc.py inspect DISC.iso
-CXX=clang++ python3 tools/build.py --disc DISC.iso
+CXX=clang++ python3 tools/build.py --disc DISC.iso   # --simd sse2 for a runner that works on any x64 PC
 python3 tools/probe.py boot DISC.iso --frames 1800 --every 120
 python3 -m unittest discover -s tests
 ```
@@ -37,6 +37,9 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
 ## Sources
 
 - `patches/test-driver.patch` comes from the Enthusia project.
+- Shared fixes in `patches/` from the sister projects Wangan Midnight (`load-pads`), The Fast and the Furious
+  (`held-textures`, `live-sse41` and the `--simd` choice), Kaido Battle 2 (`vu-kick-store`) and Bomberman Kart
+  (`texel-rounding`, `state-version-message`).
 - [ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp) at the
   revision in `tools/backend.py`, with the shared patch stack in `patches/`.
   It builds on [ps2-web-recomp](https://github.com/snuri00/ps2-web-recomp) (MIT).

@@ -47,6 +47,7 @@ def main():
     parser.add_argument("name")
     parser.add_argument("disc", type=Path)
     parser.add_argument("--work", type=Path, default=ROOT / "local")
+    parser.add_argument("--build", default="build", help="folder of the runner under --work, such as build-avx2")
     parser.add_argument("--frames", type=int, default=1800)
     parser.add_argument("--every", type=int, default=120)
     parser.add_argument("--press", action="append", default=[], metavar="FRAME:BUTTON[:FRAMES]")
@@ -73,7 +74,7 @@ def main():
     if args.route:
         from routes import ROUTES
         press = [*ROUTES[args.route], *press]
-    command = [work / "build/ps2run", program, "--disc", args.disc.resolve(strict=True), "--ntsc",
+    command = [work / args.build / "ps2run", program, "--disc", args.disc.resolve(strict=True), "--ntsc",
                "--frames", args.frames, "--frame-every", args.every, "--frames-dir", ".",
                "--misses", "misses.txt", "--no-record", "--game-dir", ".", "--quick-dir", ".", *args.arg]
     for item in press:

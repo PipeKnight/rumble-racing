@@ -2,6 +2,19 @@
 
 Observations only. Captures, inputs and saved states are in `local/` on the build server.
 
+## 2026-12-24 · Fixes shared with the sister projects, and the choice of AVX2, SSE4.1 or SSE2
+
+`patches/order.txt` now ends with six fixes from the sister projects: `load-pads`, `held-textures`, `live-sse41`,
+`vu-kick-store`, `texel-rounding` and `state-version-message`. `tools/build.py --simd` chooses the vector instructions;
+`auto` takes the best the building PC has. Software renderer, compiled vector programs, same pad input:
+
+- SSE2, SSE4.1 and AVX2 from the saved start grid of Flip Out over 430 frames: captures, memory, sound and card identical.
+- AVX2 through the first cup race against the captures from before these fixes: 331 of 349 identical, among them every
+  capture of the race. The other 18 are menus (frames 3,960 to 5,280), with at most 88 pixels different by at most 4 of
+  255. Probably `texel-rounding`; a run without it is being compared. The run hit its time limit 360 frames before
+  its end, so memory at the end was not compared.
+- `vu-kick-store` will be replaced by the backend project's own fix for the same fault (`vu-xgkick-delay`), as Kaido Battle 2 did.
+
 ## 2026-12-24 · Second cup race, scouting only
 
 `tools/drive.py --line` follows a closed line that `tools/line.py` makes from the game's own waypoints, with the forks and

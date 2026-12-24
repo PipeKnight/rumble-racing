@@ -1,6 +1,12 @@
 # Status
 
-Observations only. Captures, inputs and saved states are in `local/` on the build server.
+Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
+
+## 2026-12-24 · Timing script
+
+`tools/perf.py` times the start of the Flip Out race with all eight cars from a saved state, on the graphics card at 1x and 2x. A test
+with 600 frames ran through; no vector program was compiled or interpreted while it measured. There are no figures yet:
+the machine was busy with other work.
 
 ## 2026-12-24 · Fixes shared with the sister projects, and the choice of AVX2, SSE4.1 or SSE2
 

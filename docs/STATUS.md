@@ -2,6 +2,17 @@
 
 Observations only. Captures, inputs and saved states are in `local/` on the build server.
 
+## 2026-12-24 · First cup race
+
+Rookie Cup 1 (True Grits, Flip Out, Car Go), software renderer, compiled vector programs, fully drawn,
+pad input only, continuing from `reload` with its card.
+
+- `cup1` (to frame 25,200): championship menu, car, name entry, True Grits over three laps. First of
+  eight, 4:46.48, best lap 1:29.73. Five power-ups used, tornado (item 11) among them; no stunt landed.
+- `cup2`: "Continue" asks NO/YES and starts on NO. Then statistics, track records with the new time
+  in fourth place, and the standings: Player 1 first with 10 points. Flip Out loads and its race starts.
+- No save was offered between the two races. The cup has not been finished.
+
 ## 2026-12-24 · Race with memory card and sound, save and reload
 
 Software renderer, compiled vector programs, empty formatted card. The race was driven in steps, each
@@ -62,7 +73,7 @@ played by hand.
 Open or not looked at:
 
 - No rocket has been identified in a capture.
-- Championship, two players, window, controllers and performance.
+- A finished cup, two players, window, controllers and performance.
 
 ## 2026-12-23 · Disc and translation
 

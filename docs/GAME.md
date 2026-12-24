@@ -23,3 +23,10 @@ the twelve is a rocket.
 Faults the Android port reports in the original code, to try here: it moves the icon of a used power-up without checking that
 there is one, and a counter in the graphics queue can leave its range after a long session. Many of its other faults
 came from its own additions.
+
+## Programs of the first vector unit
+
+The boot program uploads one block of `0xB10` bytes in two parts: `0x1D7C10` (256 instruction pairs, to address 0) and `0x1D8418`
+(98 pairs, to `0x800`). A saved state of a race holds both in that unit's memory. The code starts it with `VCALLMS` at 13 addresses:
+`0`, `80`, `100`, `160`, `1A8`, `228`, `2C0`, `318`, `358`, `3B8`, `848`, `A00` and `AD0` (hexadecimal); `VCALLMSR` does not occur.
+In the first 430 frames of a race these programs ran 333,258 times, all in the interpreter.

@@ -2,6 +2,31 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-24 · Stunt Challenge, scouting only
+
+Stunt Challenge on Flip Out is a solo event against a 2:30 countdown. `tools/drive.py --solo --stunt up` follows the same line as in
+the race: "Super Charged! 2000 points!", 12,000 points with 23 s left, and 30 s more on the clock for the finished lap. With
+`--stunt left` no stunt counted. Both runs drew only around captures and stopped before the end; a fully drawn one is to come.
+
+## 2026-12-24 · Newer shared fixes
+
+Fourteen more shared patches, `no-sdl-picture` to `decode-index` and `vu-xgkick-delay` to `vif-in-place` in `patches/order.txt`;
+`vu-xgkick-delay` replaces `vu-kick-store`. Old and new runner (AVX2) from the saved start grid of Flip Out over 430 frames on the
+graphics card:
+
+- All 22 captures and the card are identical.
+- `gif-path3` moves the timing: 15 cycles fewer of 139,591,828,140, 59 bytes of the saved state and at most 43 of 32,767 levels in the
+  sound. It lets the game see a transfer to the graphics chip as busy for a while. A build without this one patch is
+  identical to the old runner in everything, so the other thirteen change nothing here.
+- The same scene with the software renderer: captures and card identical, memory and sound shifted in the same way.
+- From power-on over 2,700 frames (software renderer): all 45 captures, the sound and the card are identical, with 2 cycles difference.
+  In main memory 265 bytes differ, and more in the rest of the saved state. `iop-loader-stack` and `iop-thread-start` change how the
+  sound processor's threads end and start there, but which patch changes which bytes was not separated.
+- Only the AVX2 runner has been built with these patches so far.
+- Left out: `quick-load-version-notice` (already in `state-version-message`), `achievements-bracket-path` and achievements (not part of
+  this program), `gs-native32` (does not fit this patch stack), `parallel-draw` and `intel-dx12-draw` (need `gs-native32`), `multitap`
+  (not looked at yet) and `pad-pedal-range` (this game's range has not been measured).
+
 ## 2026-12-24 · Timing script
 
 `tools/perf.py` times the start of the Flip Out race with all eight cars from a saved state, on the graphics card at 1x and 2x. A test
@@ -17,9 +42,9 @@ the machine was busy with other work.
 - SSE2, SSE4.1 and AVX2 from the saved start grid of Flip Out over 430 frames: captures, memory, sound and card identical.
 - AVX2 through the first cup race against the captures from before these fixes: 331 of 349 identical, among them every
   capture of the race. The other 18 are menus (frames 3,960 to 5,280), with at most 88 pixels different by at most 4 of
-  255. Probably `texel-rounding`; a run without it is being compared. The run hit its time limit 360 frames before
-  its end, so memory at the end was not compared.
-- `vu-kick-store` will be replaced by the backend project's own fix for the same fault (`vu-xgkick-delay`), as Kaido Battle 2 did.
+  255. `texel-rounding` causes it: the same build without that change gives all 25 menu captures as before. The run
+  hit its time limit 360 frames before its end, so memory at the end was not compared.
+- `vu-kick-store` has since been replaced, see above.
 
 ## 2026-12-24 · Second cup race, scouting only
 

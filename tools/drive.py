@@ -19,7 +19,7 @@ import struct
 import sys
 import time
 
-RIVALS, CLOCK = 0x1F2868, 0x1F22B8
+RIVALS, PLAYER = 0x1F2868, 0x1F22A0
 BUTTON = {"select": 0, "start": 3, "up": 4, "right": 5, "down": 6, "left": 7, "l2": 8, "r2": 9, "l1": 10,
           "r1": 11, "triangle": 12, "circle": 13, "cross": 14, "square": 15}
 CENTER = 128
@@ -103,14 +103,10 @@ def cars(pipe):
     return found
 
 
-def player(pipe, rivals):
-    """The player's record sits in the same array as the rivals but not in their list."""
-    low = min(c.address for c in rivals)
-    for address in range(low - 0x190 * 8, low + 0x190 * 16, 0x190):
-        if address not in {c.address for c in rivals}:
-            car = Car(address, pipe.read(address, 0x190))
-            if car.kind == 1 and car.slot < 8 and math.dist(car.at, rivals[-1].at) < 1e4:
-                return address
+def player(pipe):
+    address, = struct.unpack("<I", pipe.read(PLAYER, 4))
+    if 0x100000 < address < 0x2000000 - 0x190 and Car(address, pipe.read(address, 0x190)).kind == 1:
+        return address
     return None
 
 
@@ -144,10 +140,10 @@ class Driver:
 
     def step(self, frame, pipe):
         rivals = cars(pipe)
-        if self.address is None and len(rivals) < 7:
+        if self.address is None and len(rivals) < 7 and not self.args.solo:
             return set(), 128
         if self.address is None:
-            self.address = player(pipe, rivals)
+            self.address = player(pipe)
             if self.address is None:
                 return set(), 128
             self.note(frame, "player", address=hex(self.address))
@@ -266,7 +262,7 @@ class Driver:
         self.place = self.nearest(me.at, self.place)
         if frame % 60 == 0:
             mine = self.progress("me", self.place)
-            others = sorted((self.progress(c.slot, self.nearest(c.at)) for c in rivals), reverse=True)
+            others = sorted((self.progress(c.slot, self.nearest(c.at)) for c in rivals), reverse=True) or [0.0]
             if mine > self.mark[1] + 5 / n or not self.mark[0]:
                 self.mark = frame, mine
             if frame % 600 == 0:
@@ -324,6 +320,7 @@ def main():
     parser.add_argument("--laps", type=int, default=3, help="stop driving after this many laps; 0 never")
     parser.add_argument("--menu", default="", help="FRAME:BUTTON[:FRAMES],... before or after the race")
     parser.add_argument("--use-items", action="store_true")
+    parser.add_argument("--solo", action="store_true", help="no rivals, as in Stunt Challenge; needs --line")
     parser.add_argument("--stunt", choices=("up", "down", "left", "right"))
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--trails", type=Path, help="trails.json of the run that wrote the saved state")

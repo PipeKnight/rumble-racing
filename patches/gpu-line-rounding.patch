@@ -1,0 +1,15 @@
+--- a/runtime/src/gs/gpu/gs.wgsl
++++ b/runtime/src/gs/gpu/gs.wgsl
+@@ -1780,7 +1780,11 @@
+                 if (steps != 0) {
+                     t = f32(k) / f32(steps);
+                 }
+-                if (i32(round(x0 + (x1 - x0) * t)) == x && i32(round(y0 + (y1 - y0) * t)) == y) {
++                // Halves go away from zero, as in raster.cpp (lround). round() takes them to the even number, so a line that
++                // starts on half a pixel met every other pixel twice and left the ones between out: a dotted line.
++                let at_x = x0 + (x1 - x0) * t;
++                let at_y = y0 + (y1 - y0) * t;
++                if (i32(sign(at_x) * floor(abs(at_x) + 0.5)) == x && i32(sign(at_y) * floor(abs(at_y) + 0.5)) == y) {
+                     hit = k;
+                 }
+             }

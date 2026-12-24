@@ -37,9 +37,12 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
 ## Sources
 
 - `patches/test-driver.patch` comes from the Enthusia project.
-- Shared fixes in `patches/` from the sister projects Wangan Midnight (`load-pads`), The Fast and the Furious
-  (`held-textures`, `live-sse41` and the `--simd` choice), Kaido Battle 2 (`vu-kick-store`) and Bomberman Kart
-  (`texel-rounding`, `state-version-message`).
+- Shared fixes in `patches/` from the sister projects Wangan Midnight (`load-pads`), The Fast and the Furious (`held-textures`,
+  `live-sse41`, `vif-in-place`, `no-sdl-picture` and the `--simd` choice), Kaido Battle 2 (`build-simd`, `gpu-line-rounding`,
+  `vu-xgkick-delay`), Bomberman Kart (`texel-rounding`, `state-version-message`), WRC 3 (`gif-path3`, the `iop-` and `gs-clut-`
+  patches, `headless-exit`, `decode-index`) and WRC 4 (`ee-dynamic-delay-slot`).
+- `vu-xgkick-delay` and `iop-start-args` are later fixes of ps2-native-recomp by ripsnort (`ae0af58a` and `9b54f04f`, MIT), fitted to
+  the revision used here.
 - [ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp) at the
   revision in `tools/backend.py`, with the shared patch stack in `patches/`.
   It builds on [ps2-web-recomp](https://github.com/snuri00/ps2-web-recomp) (MIT).

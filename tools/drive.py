@@ -87,6 +87,7 @@ class Car:
         self.at = struct.unpack_from("<3f", data, 0x40)
         side = struct.unpack_from("<3f", data, 0x10)
         self.ahead = -side[2], side[0]  # +0 is the direction of travel, zero at rest
+        self.laps, = struct.unpack_from("<H", data, 0xF2)  # completed, seen in saved states
         self.kind, self.slot = data[0xC6], data[0x137]
         self.items = struct.unpack_from("<2b", data, 0x134)
         self.next, = struct.unpack_from("<I", data, 0x15C)
@@ -124,7 +125,7 @@ class Driver:
         self.index = self.still = 0
         self.air = self.use = self.sign_samples = 0
         self.sign, self.turn, self.steer, self.ahead = 1, 0.0, 128, (0.0, 0.0)
-        self.items, self.over = (-1, -1), 0
+        self.items, self.laps = (-1, -1), 0
         self.stats = {"distance": 0.0, "resets": 0, "top": 0.0, "jumps": 0}
 
     def note(self, frame, kind, **data):
@@ -141,11 +142,11 @@ class Driver:
                 return set(), 128
             self.note(frame, "player", address=hex(self.address))
         me = Car(self.address, pipe.read(self.address, 0x190))
-        if me.kind != 1 or self.over:  # the game takes the car over at the finish
-            if not self.over:
-                self.over = frame
-                self.note(frame, "finished", kind=me.kind)
-            return set(), CENTER
+        if me.laps != self.laps:
+            self.note(frame, "laps", laps=me.laps)
+            self.laps = me.laps
+        if self.args.laps and me.laps >= self.args.laps:  # the menus after the race are left to --menu
+            return {b for f, b, n in self.args.menu if f <= frame < f + n}, CENTER
         for car in rivals:
             trail = self.trails.setdefault(car.slot, [car.at])
             if flat(car.at, trail[-1]) > 1.5:
@@ -234,13 +235,14 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--start", type=int, required=True, help="first driven frame")
     parser.add_argument("--stop", type=int, default=1 << 40, help="frame at which --menu takes over again")
+    parser.add_argument("--laps", type=int, default=3, help="stop driving after this many laps; 0 never")
     parser.add_argument("--menu", default="", help="FRAME:BUTTON[:FRAMES],... before or after the race")
     parser.add_argument("--use-items", action="store_true")
     parser.add_argument("--stunt", choices=("up", "down", "left", "right"))
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--trails", type=Path, help="trails.json of the run that wrote the saved state")
     args = parser.parse_args()
-    menu = [(int(f), b, int(n[0]) if n else 8) for f, b, *n in (i.split(":") for i in args.menu.split(",") if i)]
+    args.menu = menu = [(int(f), b, int(n[0]) if n else 8) for f, b, *n in (i.split(":") for i in args.menu.split(",") if i)]
     pipe = Pipe(args.commands, args.replies)
     driver, sent = Driver(args), {}
     if args.trails:

@@ -2,6 +2,30 @@
 
 Observations only. Captures, inputs and saved states are in `local/` on the build server.
 
+## 2026-12-24 · Race with memory card and sound, save and reload
+
+Software renderer, compiled vector programs, empty formatted card. The race was driven in steps, each
+continuing from the saved state of the one before: `cardrace`, `finish`, `result`, `exit`, `save`.
+
+- With a card the same driver gets a different race: second of eight, 5:36.53, best lap 1:39.95.
+- Tornado: item 11, used at frame 15,015. The sky darkens and the funnel stands on the track ahead
+  (captures 15,120 to 15,240, again from 16,560).
+- After "Exit Race": statistics page, name entry ("You have set a track record"), record table, "Would
+  you like to save current game status?", "Saved Successfully". `mcformat.py check` finds no error on
+  the card; the save is `BASLUS-20174RUMRAC` with 5 files.
+- `reload`, a new process from power-on with only that card: "save data was found ... and successfully
+  loaded". The True Grits record table then lists Player 1, 1:39.95, 5:36.53 (`records`).
+- "Restart Race" on the result screen starts the race again (`result`).
+- Sound: output of the emulated sound chip in `cardrace`, 370 s of 48 kHz stereo from power-on into lap
+  three. Digital silence occurs only before the race, the last until second 74; none of 0.1 s or
+  more in the race. 165 samples are at full scale. Nobody has listened to it; engine, speech and
+  music were not told apart, and playback on a device is untested.
+
+`patches/test-skip-draw.patch` (from Racing Battle) draws only around captures: 22,200 frames in under 7
+minutes instead of 55. It is not neutral here. Inputs, car records and the card were identical, but on
+the same runner the sound differs from second 79 (race start) and so does other guest memory. The
+cause is unknown; perhaps the game reads the picture back there. Use it for scouting, not for evidence.
+
 ## 2026-12-23 · Graphics card against software
 
 Saved state at frame 21,400 of the race (`race4`), then the same recorded input to frame 21,580.
@@ -37,8 +61,8 @@ played by hand.
 
 Open or not looked at:
 
-- No tornado and no rocket has been identified in a capture.
-- Sound, saving, championship, two players, window, controllers and performance.
+- No rocket has been identified in a capture.
+- Championship, two players, window, controllers and performance.
 
 ## 2026-12-23 · Disc and translation
 

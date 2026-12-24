@@ -69,3 +69,4 @@ sdl-copy-ring.patch
 spu2-reverb-state.patch
 quick-audio.patch
 test-driver.patch
+test-skip-draw.patch

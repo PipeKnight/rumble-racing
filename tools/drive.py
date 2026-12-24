@@ -16,6 +16,7 @@ from pathlib import Path
 import select
 import signal
 import struct
+import sys
 import time
 
 RIVALS, CLOCK = 0x1F2868, 0x1F22B8
@@ -117,6 +118,10 @@ def flat(a, b):
     return math.hypot(a[0] - b[0], a[2] - b[2])
 
 
+class Lost(Exception):
+    """The race cannot be won any more; ends the run early."""
+
+
 class Driver:
     def __init__(self, args):
         self.args = args
@@ -127,6 +132,11 @@ class Driver:
         self.sign, self.turn, self.steer, self.ahead = 1, 0.0, 128, (0.0, 0.0)
         self.items, self.laps = (-1, -1), 0
         self.stats = {"distance": 0.0, "resets": 0, "top": 0.0, "jumps": 0}
+        self.line = json.loads(args.line.read_text()) if args.line else None
+        self.place = None       # index of the nearest point of the line
+        self.moved = self.back = 0
+        self.ways = {}
+        self.mark = 0, 0.0      # frame and progress of the last real advance
 
     def note(self, frame, kind, **data):
         self.events.append({"frame": frame, "event": kind, **data})
@@ -148,9 +158,9 @@ class Driver:
         if self.args.laps and me.laps >= self.args.laps:  # the menus after the race are left to --menu
             return {b for f, b, n in self.args.menu if f <= frame < f + n}, CENTER
         for car in rivals:
-            trail = self.trails.setdefault(car.slot, [car.at])
+            trail = self.trails.setdefault(car.slot, [(*car.at, frame)])
             if flat(car.at, trail[-1]) > 1.5:
-                trail.append(car.at)
+                trail.append((*car.at, frame))
         if self.previous is None:
             self.previous = me.at
         speed = flat(me.at, self.previous) * 60
@@ -180,6 +190,8 @@ class Driver:
                 self.note(frame, "steering reversed")
         self.ahead = me.ahead
         buttons = set()
+        if self.line:
+            return self.follow(frame, me, rivals, speed)
         # Follow the trail that passes closest and still reaches far enough ahead.
         look = 6 + speed * 0.45
         best = None
@@ -206,14 +218,22 @@ class Driver:
                 buttons.add("cross")
             if abs(angle) > 0.9 and speed > 25:
                 buttons.add("square")
-        self.still = self.still + 1 if speed < 2 else 0
+        self.moved |= speed > 3
+        self.still = self.still + 1 if speed < 2 and self.moved else 0
         if self.still > 150:
             self.still = 0
             self.stats["resets"] += 1
             self.note(frame, "reset", at=[round(v, 1) for v in me.at])
             self.use = 0
             return {"select"}, 128
-        # Use a held item after a second, as a press of eight frames.
+        self.use_item(frame, me, buttons)
+        if self.args.stunt and self.air >= 6:
+            buttons |= {"r2", self.args.stunt}
+            steer = CENTER
+        return buttons, steer
+
+    def use_item(self, frame, me, buttons):
+        """Use a held item after a second, as a press of eight frames."""
         if self.args.use_items and any(i >= 0 for i in me.items):
             self.use += 1
             if 60 <= self.use < 68:
@@ -222,10 +242,76 @@ class Driver:
                 buttons.add("l1" if me.items[0] >= 0 else "l2")
             elif self.use >= 120:
                 self.use = 0
+
+    def nearest(self, at, around=None):
+        """Nearest point of the closed line in space, so that a bridge and the road below it stay apart."""
+        n = len(self.line)
+        places = range(n) if around is None else [(around + i) % n for i in range(-10, 40)]
+        best = min(places, key=lambda i: math.dist(self.line[i][:3], at))
+        if around is not None and math.dist(self.line[best][:3], at) > 12:
+            return self.nearest(at)
+        return best
+
+    def progress(self, who, place):
+        """Laps driven along the line, from the sum of small steps; the start grid is just before 0."""
+        n = len(self.line)
+        old, total = self.ways.get(who, (0, 0))
+        total += (place - old + n // 2) % n - n // 2
+        self.ways[who] = place, total
+        return total / n
+
+    def follow(self, frame, me, rivals, speed):
+        """Drive one closed line (tools/line.py) at the speed its rival had there."""
+        line, n = self.line, len(self.line)
+        self.place = self.nearest(me.at, self.place)
+        if frame % 60 == 0:
+            mine = self.progress("me", self.place)
+            others = sorted((self.progress(c.slot, self.nearest(c.at)) for c in rivals), reverse=True)
+            if mine > self.mark[1] + 5 / n or not self.mark[0]:
+                self.mark = frame, mine
+            if frame % 600 == 0:
+                self.note(frame, "race", position=1 + sum(o > mine for o in others), mine=round(mine, 2), first=round(others[0], 2))
+            if self.args.give_up and (frame - self.mark[0] > self.args.give_up or others[0] - mine > 1):
+                self.note(frame, "gave up", at=[round(v, 1) for v in me.at], mine=round(mine, 2), first=round(others[0], 2))
+                raise Lost
+        run, i = 0.0, self.place
+        while run < 4 + speed * self.args.look:
+            run += flat(line[i], line[(i + 1) % n])
+            i = (i + 1) % n
+        dx, dz = line[i][0] - me.at[0], line[i][2] - me.at[2]
+        fx, fz = me.ahead
+        angle = math.atan2(fx * dz - fz * dx, fx * dx + fz * dz)
+        # Looking ahead cuts corners; the second part steers back to the line itself.
+        here, there = line[self.place], line[(self.place + 2) % n]
+        tx, tz = there[0] - here[0], there[2] - here[2]
+        aside = (tx * (here[2] - me.at[2]) - tz * (here[0] - me.at[0])) / (math.hypot(tx, tz) or 1)
+        angle += math.atan(self.args.back_to_line * aside / max(speed, 5))
+        steer = int(max(0, min(255, 128 + angle * 300)))
+        limit = min(line[(self.place + k) % n][3] for k in range(0, 9)) * self.args.margin
+        buttons = set()
+        if speed < max(limit, 4):
+            buttons.add("cross")
+        elif speed > limit * 1.25:
+            buttons.add("square")
+        self.moved |= speed > 3
+        self.still = self.still + 1 if speed < 2 and self.moved else 0
+        if self.back:           # reverse out, wheels turned the other way
+            self.back -= 1
+            if self.back == 0:
+                self.still = min(self.still, 60)
+            return {"square"}, 255 - steer
+        if self.still in (40, 240):
+            self.note(frame, "reverse", at=[round(v, 1) for v in me.at])
+            self.back = 150
+        elif self.still > 400:
+            self.still = 0
+            self.stats["resets"] += 1
+            self.note(frame, "reset", at=[round(v, 1) for v in me.at])
+            return {"select"}, CENTER
+        self.use_item(frame, me, buttons)
         if self.args.stunt and self.air >= 6:
-            buttons |= {"r2", self.args.stunt}
-            steer = CENTER
-        return buttons, steer
+            return buttons | {"r2", self.args.stunt}, CENTER
+        return buttons, CENTER if self.air >= 6 else steer
 
 
 def main():
@@ -241,10 +327,15 @@ def main():
     parser.add_argument("--stunt", choices=("up", "down", "left", "right"))
     parser.add_argument("--replay", type=Path)
     parser.add_argument("--trails", type=Path, help="trails.json of the run that wrote the saved state")
+    parser.add_argument("--line", type=Path, help="closed racing line from line.py, followed instead of the trails")
+    parser.add_argument("--margin", type=float, default=1.1, help="speed allowed on the line, as a multiple of the rival's")
+    parser.add_argument("--look", type=float, default=0.45, help="seconds to look ahead on the line")
+    parser.add_argument("--back-to-line", type=float, default=1.0, help="how hard to steer back to the line")
+    parser.add_argument("--give-up", type=int, default=0, metavar="FRAMES", help="end after so many frames without progress, or a lap behind")
     args = parser.parse_args()
     args.menu = menu = [(int(f), b, int(n[0]) if n else 8) for f, b, *n in (i.split(":") for i in args.menu.split(",") if i)]
     pipe = Pipe(args.commands, args.replies)
-    driver, sent = Driver(args), {}
+    driver, sent, lost = Driver(args), {}, False
     if args.trails:
         driver.trails = {int(k): v for k, v in json.loads(args.trails.read_text()).items()}
     replay = json.loads(args.replay.read_text()) if args.replay else None
@@ -262,12 +353,15 @@ def main():
                 sent[frame] = state
     except (BrokenPipeError, struct.error):
         pass
+    except Lost:
+        lost = True
     if replay is None:
         (args.output / "inputs.json").write_text(json.dumps(sent, separators=(",", ":")))
         (args.output / "trails.json").write_text(json.dumps(driver.trails))
         (args.output / "events.json").write_text(json.dumps({"stats": driver.stats, "events": driver.events}, indent=1))
-        print(json.dumps(driver.stats))
+        print(json.dumps(driver.stats), flush=True)
+    return 3 if lost else 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

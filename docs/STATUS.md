@@ -2,6 +2,14 @@
 
 Observations only. Captures, inputs and saved states are in `local/` on the build server.
 
+## 2026-12-24 · Second cup race, scouting only
+
+`tools/drive.py --line` follows a closed line that `tools/line.py` makes from the game's own waypoints, with the forks and
+speeds the rivals chose. With `--margin 1.25 --look 0.6 --back-to-line 2` it finished Flip Out third of eight in
+5:18.00, 0.49 s behind the winner, without a reset. That run drew only around captures; the fully drawn replay of
+its input (`tests/flip-out-race.inputs`) is still to come. The first attempt, following the rivals' trails, was stuck at a wall
+on lap one, so the driver can now reverse, and `--give-up` ends a lost run.
+
 ## 2026-12-24 · First cup race
 
 Rookie Cup 1 (True Grits, Flip Out, Car Go), software renderer, compiled vector programs, fully drawn,

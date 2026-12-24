@@ -66,13 +66,14 @@ def main():
                  f"-DCMAKE_CXX_COMPILER={cxx}", f"-DCMAKE_CXX_FLAGS={simd_flags(cxx, args.simd)}"]
     make = ["cmake", "--build", build, "-j", args.jobs, "--target"]
     run(*configure, "-DPS2_GENERATED=")
-    run(*make, "eerecomp")
+    run(*make, "eerecomp", "vurecomp")
     if not args.disc:
         return
     game = work / "game"
     run(sys.executable, "-B", ROOT / "tools/disc.py", "extract", args.disc.resolve(), game)
     extra = ["--extra", args.extra.resolve()] if args.extra else []
     run(sys.executable, "-B", ROOT / "tools/translate.py", scanner(work / "scanner"), build / "eerecomp", game, *extra)
+    run(sys.executable, "-B", ROOT / "tools/vu0.py", build / "vurecomp", game)
     run(*configure, f"-DPS2_GENERATED={game / 'generated'}")
     run(*make, "ps2run")
     print("Runner:", build / "ps2run")

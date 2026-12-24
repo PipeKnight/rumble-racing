@@ -1,0 +1,253 @@
+Faster compiled VU0 calls, from the Battle Gear 3 project. One hunk is fitted to vu-xgkick-delay.patch in place of vu-kick-store.patch;
+the added and removed lines are the same.
+
+--- a/recomp/vurecomp_gen.cpp
++++ b/recomp/vurecomp_gen.cpp
+@@ -196,7 +196,9 @@
+     // MUL and MSUB, vu_ops.hpp), without three separate 4-byte stores that the next 16-byte read of the register waits for.
+     const bool outer = kind == Opmula || kind == Opmsub;
+     const bool exact_mul = exact && (kind == Mul || kind == Opmula) && std::popcount(d) >= 3;
+-    const bool vector = exact_mul || (!exact && (kind == Add || kind == Sub || kind == Mul || kind == Madd || kind == Msub || kind == Max || kind == Min || kind == Abs || kind == Ftoi || kind == Itof || outer));
++    // Sums and multiply-adds in the same way, for two lanes and more (vadd_exact).
++    const bool exact_sum = exact && (kind == Add || kind == Sub || kind == Madd || kind == Msub || kind == Opmsub) && std::popcount(d) >= 2;
++    const bool vector = exact_mul || exact_sum || (!exact && (kind == Add || kind == Sub || kind == Mul || kind == Madd || kind == Msub || kind == Max || kind == Min || kind == Abs || kind == Ftoi || kind == Itof || outer));
+     const bool arithmetic = kind == Add || kind == Sub || kind == Mul || kind == Madd || kind == Msub || outer;
+     if (target != 0) {
+         u.target = target;
+@@ -266,6 +268,11 @@
+         switch (kind) {
+         case Mul: if (exact_mul) e = std::format("vmul_exact({}, {})", vs, vb); break;
+         case Opmula: if (exact_mul) e = std::format("vmul_exact(vswz<1, 2, 0, 3>({}), vswz<2, 0, 1, 3>({}))", vs, vb); break;
++        case Add: if (exact_sum) e = std::format("vadd_exact<{}u>({}, {})", d, vs, vb); break;
++        case Sub: if (exact_sum) e = std::format("vsub_exact<{}u>({}, {})", d, vs, vb); break;
++        case Madd: if (exact_sum) e = std::format("vadd_exact<{}u>(vload(r.acc), vmul_exact({}, {}))", d, vs, vb); break;
++        case Msub: if (exact_sum) e = std::format("vsub_exact<{}u>(vload(r.acc), vmul_exact({}, {}))", d, vs, vb); break;
++        case Opmsub: if (exact_sum) e = std::format("vsub_exact<{}u>(vload(r.acc), vmul_exact(vswz<1, 2, 0, 3>({}), vswz<2, 0, 1, 3>({})))", d, vs, vb); break;
+         case Max: e = std::format("vmax({}, {})", vs, vb); break;
+         case Min: e = std::format("vmin({}, {})", vs, vb); break;
+         case Abs: e = std::format("vabs({})", vs); break;
+@@ -594,8 +601,8 @@
+ // key of the subroutine at its entry in the code memory as it is (vu::vu0_key, cached until the code changes) before it goes there.
+ // A return goes back into the program (its code is the program's own, checked by the key at the start). Any other target (a subroutine
+ // this build does not know, changed code) puts registers and data memory back as they were at the start and runs the whole program
+-// in the interpreter (vu::vu0_restart): exact, only slower. That copy of the state is why every call of such a program saves the
+-// registers and the 4 KiB of data memory first.
++// in the interpreter (vu::vu0_restart): exact, only slower. That is why such a program saves the registers and the 4 KiB of data memory first, unless
++// its start already shows that every jump will go to a known place (generate, `sure`).
+ struct Calls {
+     std::vector<std::uint8_t> code;                              // the program's recording with the subroutines' code put in
+     std::vector<std::uint32_t> pcs;                              // the pairs of the program and of every subroutine
+@@ -789,6 +796,71 @@
+         }
+         return s;
+     };
++    // VU0 only: the pairs that can run after a loop has begun. Only they can use up the steps a program may take; a pair before every
++    // loop runs once at most, so it is counted but not checked, and a program without a loop needs neither.
++    std::set<std::uint32_t> looped;
++    if (p.unit == 0) {
++        for (std::uint32_t from : pcs) {
++            if (looped.count(from)) continue;
++            std::set<std::uint32_t> seen;
++            std::vector<std::uint32_t> todo{from};
++            while (!todo.empty()) {
++                const std::uint32_t at = todo.back();
++                todo.pop_back();
++                for (std::int64_t s : successors(at))
++                    if (s >= 0 && in.count(static_cast<std::uint32_t>(s)) && seen.insert(static_cast<std::uint32_t>(s)).second) todo.push_back(static_cast<std::uint32_t>(s));
++            }
++            if (seen.count(from)) looped.insert(seen.begin(), seen.end());
++        }
++    }
++    // What the registers of the jumps can hold (bit n of `other`: something unknown; of `entry`: what the caller left there). A constant
++    // or a return address that is a known target sets neither. When no jump can meet something unknown, whether the function will
++    // reach `bail` is decided by the values at its start, and the copy for it is only made then.
++    std::uint32_t jump_other = 0, jump_entry = 0, jump_regs = 0;
++    if (dyn) {
++        struct Held { std::uint32_t other = 0, entry = 0; };
++        std::map<std::uint32_t, Held> held;
++        held[p.entry & kMask].entry = 0xFFFFu;
++        const auto known = [&](std::uint32_t t) { return std::binary_search(calls.targets.begin(), calls.targets.end(), t & kMask); };
++        for (bool changed = true; changed;) {
++            changed = false;
++            for (std::uint32_t pc : pcs) {
++                Held h = held[pc];
++                const std::uint32_t lo = word(p.code, pc), hi = word(p.code, pc + 4);
++                if (!(hi & 0x80000000u)) {
++                    const unsigned to = (lo >> 16) & 15u;
++                    if (const int w = vi_written(lowers[pc].code); w > 0) {
++                        const std::uint32_t bit = 1u << (w & 15);
++                        const std::uint32_t value = ((lo >> 10) & 0x7800u) | (lo & 0x7FFu);
++                        const bool constant = (lo >> 25) == 0x08u && !((lo >> 11) & 15u) && static_cast<int>(to) == w && known(value * 8u);
++                        h.entry &= ~bit;
++                        h.other = constant ? h.other & ~bit : h.other | bit;
++                    }
++                    if (ps2::vu::links(lo) && ps2::vu::is_branch(lo) && to) {
++                        h.entry &= ~(1u << to);
++                        h.other = known(pc + 16u) ? h.other & ~(1u << to) : h.other | (1u << to);
++                    }
++                }
++                for (std::int64_t s : successors(pc)) {
++                    if (s < 0) continue;
++                    Held &n = held[static_cast<std::uint32_t>(s)];
++                    if ((h.other & ~n.other) || (h.entry & ~n.entry)) {
++                        n.other |= h.other;
++                        n.entry |= h.entry;
++                        changed = true;
++                    }
++                }
++            }
++        }
++        for (std::uint32_t pc : pcs) {
++            const std::uint32_t lo = word(p.code, pc);
++            if ((word(p.code, pc + 4) & 0x80000000u) || !ps2::vu::is_jump_register(lo)) continue;
++            const std::uint32_t bit = 1u << ((lo >> 11) & 15u);
++            jump_regs |= bit;
++            jump_other |= held[pc].other & bit;
++            jump_entry |= held[pc].entry & bit;
++        }
++    }
+     for (std::uint32_t pc : pcs) live_in[pc] = false;
+     for (bool changed = true; changed;) {
+         changed = false;
+@@ -1072,7 +1144,21 @@
+                     (moved ? std::format("    const std::uint32_t sh = (vu::entry() - {}u) & {}u;\n    (void)sh;\n", p.entry & kMask, kMask) : std::string());
+     if (p.unit == 0) o += "    std::uint32_t steps = 0;\n";
+     if (any_kick) o += "    bool pendk = false;\n    std::uint32_t kaddr = 0;\n    (void)pendk;\n    (void)kaddr;\n";
+-    if (dyn) o += "    const Vu0Regs saved = r;\n    std::uint8_t saved_mem[4096];\n    std::memcpy(saved_mem, mem, sizeof saved_mem);\n";
++    if (dyn) {
++        std::string sure = jump_other ? "false" : "true";
++        if (!jump_other) {
++            for (const auto &[t, key] : calls.subs) sure += std::format(" && vu::vu0_key({}u) == 0x{:016X}ull", t, key);
++            for (unsigned n = 0; n < 16; ++n) {
++                if (!((jump_entry >> n) & 1u)) continue;
++                std::string any;
++                for (std::uint32_t t : calls.targets) any += std::format("{}((r.vi[{}] * 8u) & {}u) == {}u", any.empty() ? "" : " || ", n, kMask, t);
++                sure += " && (" + any + ")";
++            }
++        }
++        o += std::format("    const bool sure = {};  // every jump goes to a known place\n", sure);
++        o += "    alignas(Vu0Regs) unsigned char saved[sizeof(Vu0Regs)];\n    std::uint8_t saved_mem[4096];\n"
++             "    if (!sure) {\n        std::memcpy(saved, &r, sizeof r);\n        std::memcpy(saved_mem, mem, sizeof saved_mem);\n    }\n";
++    }
+     if (!delay.empty()) o += "    std::uint16_t bk = 0, next_bk = 0;\n    unsigned bi = 0;\n    (void)bk;\n    (void)next_bk;\n    (void)bi;\n";
+     // An instruction whose stall depends on the path that led to it reads the pipeline state index `st` the edges set.
+     const auto list = [](const std::vector<std::uint8_t> &v) {
+@@ -1134,7 +1220,10 @@
+             else body += std::format("if (pendk) {{ pendk = false; {}kaddr); }} ", kc);
+         }
+         std::string stop;
+-        if (p.unit == 0) {
++        if (p.unit == 0 && !looped.count(pc)) {
++            if (pc == (p.entry & kMask)) stop = "if (vu::stopped()) return; ";
++            if (!looped.empty()) stop += "++steps; ";
++        } else if (p.unit == 0) {
+             stop = std::format("if (steps >= 1000000u) {{ std::fprintf(stderr, \"[vu0] program at 0x{:04X} did not end\\n\"); return; }} ", p.entry);
+             stop += "if (!(steps & 255u) && vu::stopped()) return; ++steps; ";
+         }
+@@ -1207,7 +1296,7 @@
+         else if (split_slot.count(next)) o += std::format("    {}{}goto LF_{:04X};\n", meet(pc, next), edge(next), next);
+         else if (const std::string e = meet(pc, next) + edge(next); !e.empty()) o += "    " + e + "\n";
+     }
+-    if (dyn) o += std::format("bail:\n    r = saved;\n    std::memcpy(mem, saved_mem, sizeof saved_mem);\n    vu::vu0_restart({}u);\n    return;\n", p.entry & kMask);
++    if (dyn) o += std::format("bail:\n    std::memcpy(static_cast<void *>(&r), saved, sizeof r);\n    std::memcpy(mem, saved_mem, sizeof saved_mem);\n    vu::vu0_restart({}u);\n    return;\n", p.entry & kMask);
+     o += "dispatch:\n    vu::interpret(1, jpc);\n    return;\n}\n\n";
+     // A FlagPipeV program with a flag site: its body becomes a template on kSticky (see above), the copy with kSticky true is called
+     // through a cold function of its own (_c), so the copy that runs stays as small as the body was without the sticky work.
+--- a/runtime/include/ps2/vu_ops.hpp
++++ b/runtime/include/ps2/vu_ops.hpp
+@@ -792,6 +792,40 @@
+ #endif
+ }
+ 
++// Four bit-exact sums (fp::add) of the lanes in D (x is 8, w is 1); the other lanes of the result mean nothing. Without AVX2's shifts
++// by a count per lane it is the scalar rule, lane by lane. The difference of a and b is the sum of a and b with its sign turned.
++template <unsigned D = 15u>
++PS2_VU_INLINE v4u vadd_exact(v4u a, v4u b) {
++#if defined(__AVX2__)
++    const v4u kS = vsplat(0x80000000u), kE = vsplat(0x7F800000u), kM = vsplat(0x7FFFFFu), kH = vsplat(0x800000u);
++    a = vsel(a, a & kS, (v4u)((a & kE) == 0u));  // a denormal is a zero with its sign
++    b = vsel(b, b & kS, (v4u)((b & kE) == 0u));
++    const v4u aa = a & ~kS, ba = b & ~kS;
++    const v4u swap = (v4u)((v4i)ba > (v4i)aa);
++    const v4u h = vsel(a, b, swap), l = vsel(b, a, swap);  // by magnitude; a stays first when they are equal
++    const v4u ha = h & ~kS, la = l & ~kS;
++    const v4u e = ha >> 23;
++    const v4u mh = ((ha & kM) | kH) << 1;
++    const v4u ml = (v4u)__builtin_ia32_psrlv4si((v4i)((((la & kM) | kH) << 1) & (v4u)(la != 0u)), (v4i)(e - (la >> 23)));
++    const v4u turn = (v4u)((v4i)(a ^ b) >> 31);
++    const v4u sum = mh + ((ml ^ turn) - turn);
++    // The place of the highest bit, 25 at most: the bit below it is cleared first, so the conversion cannot round up to the next power of two.
++    const v4u top = (v4u)_mm_castps_si128(_mm_cvtepi32_ps((__m128i)(sum & ~(sum >> 1)))) >> 23;  // place + 127
++    const v4u mant = (v4u)__builtin_ia32_psllv4si((v4i)sum, (v4i)(vsplat(152u) - top)) >> 2;
++    const v4i er = (v4i)(e + top - vsplat(151u));
++    const v4u value = vsel(((v4u)er << 23) | (mant & kM), vsplat(0x7FFFFFFFu), (v4u)(er > 255));
++    const v4u r = ((h & kS) | (value & (v4u)(er > 0))) & (v4u)(sum != 0u);  // equal and opposite numbers give +0
++    return vsel(r, a & b, (v4u)(ha == 0u));                                  // two zeros: -0 only when both are
++#else
++    v4u r{};
++    for (int i = 0; i < 4; ++i)
++        if (D & (8u >> i)) r[i] = fp::add(a[i], b[i]);
++    return r;
++#endif
++}
++template <unsigned D = 15u>
++PS2_VU_INLINE v4u vsub_exact(v4u a, v4u b) { return vadd_exact<D>(a, b ^ vsplat(0x80000000u)); }
++
+ // The lanes of `v` in the order A, B, C, D (OPMULA and OPMSUB of the compiled programs turn their operands with it).
+ template <int A, int B, int C, int D>
+ PS2_VU_INLINE v4u vswz(v4u v) { return __builtin_shufflevector(v, v, A, B, C, D); }
+--- a/scripts/test_vu0_codegen.py
++++ b/scripts/test_vu0_codegen.py
+@@ -421,6 +421,39 @@
+ }
+ '''
+ 
++SUMS = r'''
++#include "ps2/vu_ops.hpp"
++#include <cstdio>
++using namespace ps2;
++using namespace ps2::vuops;
++int main() {
++    std::uint64_t s = 0x9E3779B97F4A7C15ull, bad = 0, checked = 0;
++    const auto next = [&] { s ^= s << 13; s ^= s >> 7; s ^= s << 17; return static_cast<std::uint32_t>(s >> 16); };
++    const std::uint32_t special[] = {0u, 1u, 0x7FFFFFu, 0x800000u, 0x800001u, 0xFFFFFFu, 0x1000000u, 0x3F7FFFFFu, 0x3F800000u, 0x3F800001u,
++                                     0x3FFFFFFFu, 0x40000000u, 0x4B7FFFFFu, 0x4C000000u, 0x7F000000u, 0x7F7FFFFFu, 0x7F800000u, 0x7F800001u, 0x7FFFFFFEu, 0x7FFFFFFFu};
++    constexpr unsigned n = 2 * sizeof special / sizeof *special;
++    const auto pick = [&](unsigned i) { return special[i / 2] | (i & 1u) << 31; };
++    const auto check = [&](v4u a, v4u b) {
++        const v4u sum = vadd_exact(a, b), diff = vsub_exact(a, b);
++        for (int i = 0; i < 4; ++i) {
++            bad += sum[i] != fp::add(a[i], b[i]);
++            bad += diff[i] != fp::sub(a[i], b[i]);
++            checked += 2;
++        }
++    };
++    for (unsigned i = 0; i < n; ++i)
++        for (unsigned j = 0; j < n; ++j) check(v4u{pick(i), pick(j), next(), pick(i)}, v4u{pick(j), pick(i), pick(j), next()});
++    for (unsigned k = 0; k < 40000000u; ++k) {
++        v4u a{next(), next(), next(), next()}, b{next(), next(), next(), next()};
++        if (k & 1u) b = (b & 0x807FFFFFu) | (((a & 0x7F800000u) + ((b >> 23) % 56u << 23) - (28u << 23)) & 0x7F800000u);  // exponents close together
++        if ((k & 7u) == 7u) b = a ^ (b & 0x8000000Fu);                                                                      // nearly equal
++        check(a, b);
++    }
++    std::printf("Exact sums of four lanes: %llu checked, %llu wrong\n", (unsigned long long)checked, (unsigned long long)bad);
++    return bad != 0;
++}
++'''
++
+ def run(args, **kw):
+     result = subprocess.run(args, cwd=ROOT, text=True, capture_output=True, **kw)
+     if result.returncode:
+@@ -436,7 +469,11 @@
+     (tmp / 'generator.cpp').write_text(GENERATOR)
+     (tmp / 'driver.cpp').write_text('#define RANDOM_PROGRAMS 150\n' + STUBS + INTERP + DRIVER)
+     base = [CXX, '-std=c++20', '-O1', '-I.', '-Iruntime/include', '-Iruntime/src', '-I' + str(tmp), '-DCALL_PROGRAMS=%d' % CALL_PROGRAMS,
+-            '-DSTUB_PROGRAMS=%du' % STUB_PROGRAMS]
++            '-DSTUB_PROGRAMS=%du' % STUB_PROGRAMS] + os.environ.get('VU0_TEST_FLAGS', '').split()
++    # The exact sums of four lanes against the scalar rule, for the instruction set of this run.
++    (tmp / 'sums.cpp').write_text(SUMS)
++    run(base + ['-O2', str(tmp / 'sums.cpp'), '-o', str(tmp / 'sums')])
++    print(run([str(tmp / 'sums')]).stdout, end='')
+     run(base + [str(tmp / 'generator.cpp'), '-o', str(tmp / 'generator')])
+     run([str(tmp / 'generator'), str(tmp)])
+     run(base + [str(tmp / 'driver.cpp'), 'runtime/src/vu_micro.cpp', 'runtime/src/vu_jit_web.cpp']

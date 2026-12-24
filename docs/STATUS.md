@@ -2,6 +2,21 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-24 · Compiled programs of the first vector unit, and speed fixes from upstream
+
+Until now the runner interpreted every program of the first vector unit, about 775 calls a frame at a race start. `tools/vu0.py` cuts
+their code from the player's own boot program during the build and compiles it for all 13 start addresses (docs/GAME.md). The method
+and `vu0-image`, `vu0-fixed-jumps` and `vu0-fast-calls` come from Battle Gear 3. New as well: `exact-lines` in place of
+`gpu-line-rounding`, and eight later ps2-native-recomp changes (`upstream-*` in `patches/order.txt`).
+
+- 430 frames from the start grid of Flip Out on the graphics card, before and after: captures, memory, sound, card and guest cycles
+  identical. SSE4.1 and SSE2 give the same as AVX2. 333,258 calls compiled, none interpreted.
+- With every compiled call compared with the interpreter (`PS2_VU0_VERIFY=1`): 1,046,862 calls in 1,230 frames of a race start and
+  266,204 in 1,210 frames of Stunt Challenge, no mismatch.
+- `tools/perf.py` ran through at 1x and 2x, with eight cores and with two. Its figures do not count, the machine was busy.
+- Not taken yet: the later changes that alter vector results on purpose (`upstream-vu1-round-to-zero` and what builds on it, and the
+  flag fixes). They need a comparison of their own.
+
 ## 2026-12-24 · Stunt Challenge
 
 Stunt Challenge on Flip Out, a solo event against a 2:30 countdown: 12,000 points in 3:00, up to the result screen, which offers "Restart

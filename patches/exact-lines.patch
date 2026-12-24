@@ -1,0 +1,196 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -289,6 +289,10 @@
+         add_executable(ps2mipmaptest EXCLUDE_FROM_ALL tests/mipmap.cpp)
+         target_include_directories(ps2mipmaptest PRIVATE runtime/src)
+         target_link_libraries(ps2mipmaptest PRIVATE ps2runtime)
++        # lines light the same pixels in software and on the card, without holes, no game data: ninja ps2linetest
++        add_executable(ps2linetest EXCLUDE_FROM_ALL tests/line_rounding.cpp)
++        target_include_directories(ps2linetest PRIVATE runtime/src)
++        target_link_libraries(ps2linetest PRIVATE ps2runtime)
+     endif()
+ endif()
+ 
+--- a/runtime/src/gs/gpu/gs.wgsl
++++ b/runtime/src/gs/gpu/gs.wgsl
+@@ -1543,6 +1543,16 @@
+     return w > 0.0 || (w == 0.0 && inclusive != 0u);
+ }
+ 
++// The pixel a line reaches after k of its steps, halves away from zero. Exact, in sixteenths of a pixel, and the same as line_at in
++// raster.cpp: a line that starts on half a pixel is decided by a tie at every pixel, and with floats (the card's division is not
++// exact) some steps fell short of the tie, met a pixel twice and left the next one out, a dotted line.
++fn line_at(start: f32, end: f32, k: i32, steps: i32) -> i32 {
++    let a = i32(start * 16.0);
++    let parts = 16 * max(steps, 1);
++    let whole = a * max(steps, 1) + (i32(end * 16.0) - a) * k;
++    return sign(whole) * ((2 * abs(whole) + parts) / (2 * parts));
++}
++
+ fn shade_at(p: u32, setups: u32, mips: u32, x: i32, y: i32, k: u32, px: f32, py: f32) {
+     rt_copy = false;
+     // word 1: the kind of shape in the low byte, bit 8 when the texture is an upscaled picture the GS drew (gpu.cpp, kUpscaledSource)
+@@ -1780,7 +1790,7 @@
+                 if (steps != 0) {
+                     t = f32(k) / f32(steps);
+                 }
+-                if (i32(round(x0 + (x1 - x0) * t)) == x && i32(round(y0 + (y1 - y0) * t)) == y) {
++                if (line_at(x0, x1, k, steps) == x && line_at(y0, y1, k, steps) == y) {
+                     hit = k;
+                 }
+             }
+--- a/runtime/src/gs/raster.cpp
++++ b/runtime/src/gs/raster.cpp
+@@ -553,15 +553,24 @@
+     }
+ }
+ 
++// The pixel a line reaches after k of its steps, halves away from zero; start and end in sixteenths of a pixel. Exact, and the same as
++// line_at in gs.wgsl: a line that starts on half a pixel is decided by a tie at every pixel.
++int line_at(int start, int end, int k, int steps) {
++    const int parts = 16 * std::max(steps, 1), whole = start * std::max(steps, 1) + (end - start) * k;
++    const int distance = (2 * std::abs(whole) + parts) / (2 * parts);
++    return whole < 0 ? -distance : distance;
++}
++
+ void line(const Setup &s, const Vertex *v) {
+     const float x0 = (static_cast<float>(v[0].x) - static_cast<float>(s.ofx)) / 16.0f, y0 = (static_cast<float>(v[0].y) - static_cast<float>(s.ofy)) / 16.0f;
+     const float x1 = (static_cast<float>(v[1].x) - static_cast<float>(s.ofx)) / 16.0f, y1 = (static_cast<float>(v[1].y) - static_cast<float>(s.ofy)) / 16.0f;
+     Attr a = attr_of(s, v[0]), b = attr_of(s, v[1]);
+     if (!s.iip) a = Attr{b.r, b.g, b.b, b.a, a.s, a.t, a.q, a.f, a.z};
++    const auto sixteenths = [](auto at, auto offset) { return static_cast<int>(at) - static_cast<int>(offset); };
+     const int steps = static_cast<int>(std::max(std::fabs(x1 - x0), std::fabs(y1 - y0)));
+     for (int i = 0; i < std::max(steps, 1); ++i) {
+         const float t = steps ? static_cast<float>(i) / static_cast<float>(steps) : 0.0f;
+-        plot(s, static_cast<int>(std::lround(x0 + (x1 - x0) * t)), static_cast<int>(std::lround(y0 + (y1 - y0) * t)),
++        plot(s, line_at(sixteenths(v[0].x, s.ofx), sixteenths(v[1].x, s.ofx), i, steps), line_at(sixteenths(v[0].y, s.ofy), sixteenths(v[1].y, s.ofy), i, steps),
+              lerp3(a, b, b, 1.0f - t, t, 0.0f));
+     }
+ }
+--- /dev/null
++++ b/tests/line_rounding.cpp
+@@ -0,0 +1,124 @@
++// No game data: lines must light the same pixels in the software renderer and on the graphics card, and a horizontal line of a whole
++// number of pixels must have no holes. Lines that start on half a pixel are the hard case: every pixel is decided by a tie, and the
++// card's float division is not exact, so dots of the line went missing. ninja ps2linetest. Without a card only the holes are checked.
++// Not covered: a line whose length is not whole takes steps a little longer than a pixel and can skip one, in both renderers.
++#include "gs/gs.hpp"
++#include "gs/raster.hpp"
++#include "gs/gpu/gpu.hpp"
++
++#include <algorithm>
++#include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <random>
++#include <vector>
++
++using namespace ps2::gs;
++
++namespace {
++
++constexpr std::uint32_t kW = 640, kH = 448;
++constexpr int kOffset = 1728 * 16 + 8;  // a usual XYOFFSET, on half a pixel
++constexpr int kLines = 40, kRounds = 120;
++
++State make_state() {
++    State s{};
++    s.prim = 1;  // a line, flat, no texture, no blending
++    s.prmodecont = 1;
++    Context &x = s.ctx[0];
++    x.xyoffset = static_cast<std::uint64_t>(kOffset) | (static_cast<std::uint64_t>(kOffset) << 32);
++    x.frame = (std::uint64_t{kW / 64} << 16) | (std::uint64_t{PSMCT32} << 24);
++    x.zbuf = 0x100ull | (std::uint64_t{1} << 32);
++    x.scissor = (kW - 1ull) << 16 | ((kH - 1ull) << 48);
++    x.test = (1ull << 16) | (1ull << 17);
++    return s;
++}
++
++struct Line { int x0, y0, x1, y1; };  // sixteenths of a pixel
++
++void vertices(const Line &l, std::uint32_t colour, Vertex *v) {
++    for (int i = 0; i < 2; ++i) {
++        v[i] = Vertex{};
++        v[i].x = static_cast<std::uint32_t>((i ? l.x1 : l.x0) + kOffset);
++        v[i].y = static_cast<std::uint32_t>((i ? l.y1 : l.y0) + kOffset);
++        v[i].z = 0x100;
++        v[i].r = colour & 0xFF;
++        v[i].g = (colour >> 8) & 0xFF;
++        v[i].b = 0xFF;
++        v[i].a = 0x80;
++        v[i].q = 1.0f;
++    }
++}
++
++std::vector<std::uint32_t> picture(const std::uint32_t *words, std::uint32_t samples) {
++    std::vector<std::uint32_t> out;
++    for (std::uint32_t y = 0; y < kH; ++y)
++        for (std::uint32_t x = 0; x < kW; ++x) out.push_back(words[static_cast<std::size_t>(address32(0, kW / 64, x, y) / 4) * samples] & 0xFFFFFFu);
++    return out;
++}
++
++}  // namespace
++
++int main() {
++#ifdef _WIN32
++    _putenv_s("PS2_GS", "gpu");
++    _putenv_s("PS2_SCALE", "1");
++#else
++    setenv("PS2_GS", "gpu", 1);
++    setenv("PS2_SCALE", "1", 1);
++#endif
++    init();
++    const bool card = gpu::mode() == gpu::Mode::primary;
++    const State s = make_state();
++    std::mt19937 random(20261224);
++    auto pick = [&](int low, int high) { return low + static_cast<int>(random() % static_cast<unsigned>(high - low + 1)); };
++    std::uint64_t differ = 0, holes = 0, lit = 0;
++    for (int round = 0; round < kRounds; ++round) {
++        std::vector<Line> lines;
++        for (int i = 0; i < kLines; ++i) {
++            const int x = pick(0, 500 * 16), y = (i * 11 + 4) * 16 + pick(0, 15), length = pick(16, 130 * 16);
++            const int kind = round % 4;
++            if (kind == 0) lines.push_back({x / 16 * 16 + 8, y, x / 16 * 16 + 8 + length / 16 * 16, y});  // whole length from half a pixel
++            else if (kind == 1) lines.push_back({x + length, y, x, y});                                   // leftwards, any place
++            else if (kind == 2) lines.push_back({(i * 15 + 5) * 16 + pick(0, 15), y / 4, (i * 15 + 5) * 16 + 8, y / 4});
++            else lines.push_back({x, y, pick(0, 639 * 16), pick(0, 447 * 16)});
++            if (kind == 2) lines.back().x1 = lines.back().x0, lines.back().y1 = lines.back().y0 + length;  // downwards
++        }
++        std::vector<std::uint32_t> words(kMemorySize / 4, 0), clut(512, 0);
++        std::memset(memory(), 0, kMemorySize);
++        if (card) gpu::write_state(words, 1, clut);
++        ++g_setup_generation;
++        for (std::size_t i = 0; i < lines.size(); ++i) {
++            Vertex v[2];
++            vertices(lines[i], static_cast<std::uint32_t>(i * 5 + 1), v);
++            raster::draw(s, v, 2);
++            if (card) gpu::draw(s, v, 2);
++        }
++        std::memcpy(words.data(), memory(), kMemorySize);
++        const std::vector<std::uint32_t> soft = picture(words.data(), 1);
++        for (std::uint32_t p : soft) lit += p != 0;
++        std::vector<std::vector<std::uint32_t>> all{soft};
++        if (card) {
++            std::uint32_t scale = 1;
++            gpu::read_state(words, scale, clut);
++            all.push_back(picture(words.data(), scale * scale));
++            for (std::size_t i = 0; i < soft.size(); ++i) differ += soft[i] != all[1][i];
++        }
++        if (round % 4 == 0)
++            for (const auto &p : all)
++                for (std::size_t i = 0; i < lines.size(); ++i) {
++                    const std::uint32_t colour = static_cast<std::uint32_t>(i * 5 + 1) | 0xFF0000u;
++                    std::vector<int> along;
++                    for (std::uint32_t y = 0; y < kH; ++y)
++                        for (std::uint32_t x = 0; x < kW; ++x)
++                            if (p[y * kW + x] == colour) along.push_back(static_cast<int>(x));
++                    if (along.empty()) { ++holes; continue; }
++                    const auto [low, high] = std::minmax_element(along.begin(), along.end());
++                    holes += static_cast<std::uint64_t>(*high - *low + 1 - static_cast<int>(along.size()));
++                }
++    }
++    std::printf("lines: %llu pixels lit, %llu holes, %llu pixels differ between software and card%s\n", static_cast<unsigned long long>(lit),
++                static_cast<unsigned long long>(holes), static_cast<unsigned long long>(differ), card ? "" : " (no card, not compared)");
++    return lit == 0 || holes || differ;
++}

@@ -1,0 +1,200 @@
+diff --git a/recomp/vurecomp_gen.cpp b/recomp/vurecomp_gen.cpp
+index 08fff68..e9ebba7 100644
+--- a/recomp/vurecomp_gen.cpp
++++ b/recomp/vurecomp_gen.cpp
+@@ -633,11 +633,56 @@ bool vu0_calls(const Program &p, const std::vector<std::uint32_t> &own, const st
+             if (std::find(own.begin(), own.end(), back) == own.end()) return false;
+             c.returns.push_back(back);
+         }
+-        if (c.returns.empty()) return false;
+         c.code = p.code;
+         c.pcs = own;
++        // A program can also end with a jump to a fixed place, such as an end shared by all programs: it loads the address into the
++        // register itself (IADDIU from vi0), or a program started before it has left it there. Those constants, from this program and
++        // from the others whose code is here as well, are targets like a subroutine: with a key of their own, checked before the jump. The
++        // register is not followed, so a wrong guess costs a few pairs that never run and a missing one the restart in the interpreter.
++        std::uint32_t through = 0;
++        for (std::uint32_t pc : own) {
++            std::uint32_t lo, hi;
++            if (lower_of(p.code, pc, lo, hi) && (lo >> 25) == 0x24u) through |= 1u << ((lo >> 11) & 15u);
++        }
++        std::set<std::uint32_t> fixed;
++        const auto constants = [&](const std::vector<std::uint32_t> &pcs) {
++            for (std::uint32_t pc : pcs) {
++                std::uint32_t lo, hi;
++                if (lower_of(p.code, pc, lo, hi) && (lo >> 25) == 0x08u && ((lo >> 11) & 15u) == 0 && ((through >> ((lo >> 16) & 15u)) & 1u))
++                    fixed.insert(((((lo >> 10) & 0x7800u) | (lo & 0x7FFu)) * 8u) & m);
++            }
++        };
++        constants(own);
++        if (peers)
++            for (const Program &q : *peers)
++                if (q.unit == 0 && q.code.size() == m + 1u) {
++                    const std::vector<std::uint32_t> set = ps2::vu::reachable(q.code.data(), m, q.entry);
++                    if (std::all_of(set.begin(), set.end(), [&](std::uint32_t pc) { return std::memcmp(q.code.data() + pc, p.code.data() + pc, 8) == 0; }))
++                        constants(set);
++                }
++        for (std::uint32_t t : fixed) {
++            if (std::find(own.begin(), own.end(), t) != own.end()) {
++                c.returns.push_back(t);
++                continue;
++            }
++            const std::vector<std::uint32_t> set = ps2::vu::reachable(p.code.data(), m, t);
++            const bool ok = std::all_of(set.begin(), set.end(), [&](std::uint32_t pc) {
++                std::uint32_t lo, hi;
++                const bool has_lower = lower_of(p.code, pc, lo, hi);
++                return plain(p.code, pc) && !ps2::vu::reads_q(hi) && !(has_lower && ps2::vu::links(lo) && ps2::vu::is_branch(lo));
++            });
++            if (!ok) continue;
++            c.pcs.insert(c.pcs.end(), set.begin(), set.end());
++            c.subs.emplace_back(t, ps2::vu::program_key(p.code.data(), set, t));
++        }
++        std::sort(c.pcs.begin(), c.pcs.end());
++        c.pcs.erase(std::unique(c.pcs.begin(), c.pcs.end()), c.pcs.end());
++        std::sort(c.returns.begin(), c.returns.end());
++        c.returns.erase(std::unique(c.returns.begin(), c.returns.end()), c.returns.end());
+         c.targets = c.returns;
+-        return true;
++        for (const auto &s : c.subs) c.targets.push_back(s.first);
++        std::sort(c.targets.begin(), c.targets.end());
++        return !c.targets.empty();
+     }
+     for (std::uint32_t pc : own) if (!plain(p.code, pc)) return false;
+     c.code = p.code;
+diff --git a/scripts/test_vu0_codegen.py b/scripts/test_vu0_codegen.py
+index 0df26d5..fd8f8d2 100644
+--- a/scripts/test_vu0_codegen.py
++++ b/scripts/test_vu0_codegen.py
+@@ -125,12 +125,40 @@ inline std::vector<Pair> program(unsigned seed, unsigned bad, unsigned &poke) {
+ }
+ }
+ '''
++STUBS_H = r'''
++#pragma once
++#include "cases.h"
++// A random program that ends with JR vi15 to an end stub outside its own code. own: it loads the address itself; otherwise the caller
++// has to set vi15, and only another program with the same code tells the generator where it goes (entry kLoader).
++namespace stubprog {
++constexpr unsigned kStub = 440, kLoader = 480;
++inline std::vector<tc::Pair> program(unsigned seed, bool own) {
++    using namespace tc;
++    std::vector<Pair> p{{own ? iaddiu(15, 0, kStub) : kLnop, kUnop}};
++    for (Pair pair : random_program(seed)) {
++        pair[1] &= ~kEnd;
++        p.push_back(pair);
++    }
++    p.push_back({(0x24u << 25) | (15u << 11), kUnop});
++    p.push_back({sq(15, 2, 0, 9), add(3, 1, 2)});
++    p.resize(kStub, kNop);
++    p.push_back({lq(15, 4, 0, 9), add(5, 3, 1)});
++    p.push_back({sq(15, 5, 0, 10), kUnop | kEnd});
++    p.resize(kLoader, kNop);
++    p.push_back({iaddiu(15, 0, kStub), kUnop | kEnd});
++    p.push_back(kNop);
++    return p;
++}
++}
++'''
+ CALL_PROGRAMS = 240
++STUB_PROGRAMS = 200
+ GENERATOR = r'''
+ #include "recomp/vurecomp_gen.cpp"
+ #include "cases.h"
+ #include "tops.h"
+ #include "calls.h"
++#include "stubs.h"
+ int main(int argc, char **argv) {
+     std::vector<ps2::vurecomp::Input> inputs;
+     const auto add = [&](const std::vector<tc::Pair> &pairs, unsigned entry = 0, int unit = 0) {
+@@ -154,6 +182,16 @@ int main(int argc, char **argv) {
+         if (text.empty()) { std::fprintf(stderr, "call program %u was not compiled\n", i); return 8; }
+         if (text.find("vu::vu0_key(") == std::string::npos || text.find("goto bail;") == std::string::npos) { std::fprintf(stderr, "call program %u has no checked call\n", i); return 8; }
+     }
++    for (unsigned i = 0; i < STUB_PROGRAMS; ++i) {
++        const auto pairs = stubprog::program(i, i % 2 == 0);
++        add(pairs);
++        if (i % 2) {  // the same code, started where the address is loaded
++            ps2::vurecomp::Input loader = inputs.back();
++            loader.entry = stubprog::kLoader * 8;
++            loader.key = ps2::vu::program_key(loader.code.data(), ps2::vu::reachable(loader.code.data(), 4095u, loader.entry), loader.entry);
++            inputs.push_back(loader);
++        }
++    }
+     // Code wrap and 4 KiB data wrap, plus final flags with no microcode reader.
+     add({{tc::sq(15, 1, 0, 256), tc::add(3, 1, 2) | tc::kEnd}, {tc::lq(15, 4, 0, 256), tc::kUnop}}, 4088);
+     add({{tc::kLnop, tc::fmac(0x28, 0, 3, 1, 2) | tc::kEnd}, tc::kNop});
+@@ -230,6 +268,7 @@ DRIVER = r'''
+ #include <cstddef>
+ #include "tops.h"
+ #include "calls.h"
++#include "stubs.h"
+ namespace ps2::vu { extern std::uint64_t g_vu0_restarts, g_vu0_compiled; }
+ void register_generated_vu();
+ static unsigned padding_calls = 0;
+@@ -242,6 +281,7 @@ static void padding_only(Vu0Regs &r, std::uint8_t *) {
+ static unsigned calls = 0, equivalent_calls = 0;
+ static void equivalent(Vu0Regs &, std::uint8_t *) { ++equivalent_calls; ps2::vu::interpret(0, 0); }
+ static void wrong(Vu0Regs &r, std::uint8_t *) { ++calls; r.vi[7] = 0xBAD; }
++static unsigned test_vi15 = 0;  // what an earlier program left in vi15 (stubs.h)
+ static void compare(const std::vector<tc::Pair> &pairs, unsigned seed, unsigned entry = 0,
+                     int unit = 0, bool replace_code = true) {
+     const unsigned size = unit ? 16384u : 4096u;
+@@ -255,6 +295,7 @@ static void compare(const std::vector<tc::Pair> &pairs, unsigned seed, unsigned
+     auto &r = vu::regs(unit);
+     std::memset(data, 0, size);
+     tc::random_init(r, data, seed);
++    if (test_vi15) r.vi[15] = static_cast<std::uint16_t>(test_vi15);
+     const auto before = r;
+     const std::vector<std::uint8_t> memory(data, data + size);
+     vu::run(unit, entry);
+@@ -316,9 +357,29 @@ static int check_calls() {
+                 (unsigned long long)clean, (unsigned long long)restarted, (unsigned long long)changed);
+     return 0;
+ }
++// The programs that end in a shared stub (stubs.h). A random body can overwrite vi15: then the interpreter runs the program, with the
++// same result; most of them have to stay compiled to the end.
++static int check_stubs() {
++    std::uint64_t clean = 0;
++    for (unsigned i = 0; i < STUB_PROGRAMS; ++i) {
++        const auto pairs = stubprog::program(i, i % 2 == 0);
++        for (unsigned init = 0; init < 4; ++init) {
++            const std::uint64_t restarts = vu::g_vu0_restarts, compiled = vu::g_vu0_compiled;
++            test_vi15 = stubprog::kStub;
++            compare(pairs, i * 4u + init);
++            test_vi15 = 0;
++            if (vu::g_vu0_compiled == compiled) { std::fprintf(stderr, "stub program %u did not run compiled\n", i); return 10; }
++            clean += vu::g_vu0_restarts == restarts;
++        }
++    }
++    if (clean < STUB_PROGRAMS * 2) { std::fprintf(stderr, "only %llu stub programs ran compiled to the end\n", (unsigned long long)clean); return 10; }
++    std::printf("VU0 shared ends: %llu of %u runs compiled to the end, all exact\n", (unsigned long long)clean, STUB_PROGRAMS * 4u);
++    return 0;
++}
+ int main(int argc, char **argv) {
+     register_generated_vu();
+     if (argc > 1 && std::string(argv[1]) == "calls") return check_calls();
++    if (argc > 1 && std::string(argv[1]) == "stubs") return check_stubs();
+     check_tops();
+     for (unsigned i = 0; i < 150; ++i) compare(tc::random_program(i), i);
+     unsigned i = 0;
+@@ -371,9 +432,11 @@ with tempfile.TemporaryDirectory(prefix='vu0-codegen-') as tmp:
+     (tmp / 'cases.h').write_text(fixtures['CASES_H'])
+     (tmp / 'tops.h').write_text(TOP_CASES)
+     (tmp / 'calls.h').write_text(CALLS_H)
++    (tmp / 'stubs.h').write_text(STUBS_H)
+     (tmp / 'generator.cpp').write_text(GENERATOR)
+     (tmp / 'driver.cpp').write_text('#define RANDOM_PROGRAMS 150\n' + STUBS + INTERP + DRIVER)
+-    base = [CXX, '-std=c++20', '-O1', '-I.', '-Iruntime/include', '-Iruntime/src', '-I' + str(tmp), '-DCALL_PROGRAMS=%d' % CALL_PROGRAMS]
++    base = [CXX, '-std=c++20', '-O1', '-I.', '-Iruntime/include', '-Iruntime/src', '-I' + str(tmp), '-DCALL_PROGRAMS=%d' % CALL_PROGRAMS,
++            '-DSTUB_PROGRAMS=%du' % STUB_PROGRAMS]
+     run(base + [str(tmp / 'generator.cpp'), '-o', str(tmp / 'generator')])
+     run([str(tmp / 'generator'), str(tmp)])
+     run(base + [str(tmp / 'driver.cpp'), 'runtime/src/vu_micro.cpp', 'runtime/src/vu_jit_web.cpp']
+@@ -392,6 +455,7 @@ with tempfile.TemporaryDirectory(prefix='vu0-codegen-') as tmp:
+     call_record = tmp / 'recorded-calls'
+     called = run([str(tmp / 'check'), 'calls'], env={**environment, 'PS2_VU0_RECORD': str(call_record)})
+     print(called.stdout, end='')
++    print(run([str(tmp / 'check'), 'stubs'], env={**environment, 'PS2_VU0_RECORD': str(tmp / 'recorded-stubs')}).stdout, end='')
+     assert all(not p.stem.endswith('_0000') for p in call_record.glob('*.bin')), 'a compiled call program was recorded'
+     assert any(call_record.glob('*.bin')), 'the targets of calls are recorded'
+     forced = run([str(tmp / 'check'), 'force-interpret'], env={**environment, 'PS2_VU0_INTERPRET': '1', 'PS2_VU0_RECORD': str(tmp / 'forced-recordings')})

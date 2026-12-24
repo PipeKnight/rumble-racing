@@ -1,0 +1,86 @@
+diff --git a/recomp/vurecomp.cpp b/recomp/vurecomp.cpp
+index a8e9711..df7204b 100644
+--- a/recomp/vurecomp.cpp
++++ b/recomp/vurecomp.cpp
+@@ -35,9 +35,22 @@ int main(int argc, char **argv) {
+         argv = utf8_argv.data();
+     }
+ #endif
+-    if ((argc != 3 && argc != 5) || (argc == 5 && std::string(argv[3]) != "--vu0-dir") ||
+-        (argc == 3 && std::string(argv[1]) == "-")) {
+-        std::fprintf(stderr, "usage: vurecomp <recorded VU1 dir | -> <out dir> [--vu0-dir <recorded VU0 dir>]\n");
++    std::string vu0_dir, vu0_image, vu0_entries;
++    bool usage = argc < 3;
++    for (int i = 3; i < argc && !usage;) {
++        const std::string option = argv[i];
++        if (option == "--vu0-dir" && i + 1 < argc) {
++            vu0_dir = argv[i + 1];
++            i += 2;
++        } else if (option == "--vu0-image" && i + 2 < argc) {
++            vu0_image = argv[i + 1];
++            vu0_entries = argv[i + 2];
++            i += 3;
++        } else usage = true;
++    }
++    if (usage || (std::string(argv[1]) == "-" && vu0_dir.empty() && vu0_image.empty())) {
++        std::fprintf(stderr, "usage: vurecomp <recorded VU1 dir | -> <out dir> [--vu0-dir <recorded VU0 dir>]\n"
++                             "                [--vu0-image <4096 bytes of VU0 code> <hexadecimal byte address>[,<address>...]]\n");
+         return 1;
+     }
+     const fs::path out_dir = ps2::os::path(argv[2]);
+@@ -86,7 +99,29 @@ int main(int argc, char **argv) {
+         return true;
+     };
+     if (std::string(argv[1]) != "-" && !load(ps2::os::path(argv[1]), 1)) return 1;
+-    if (argc == 5 && !load(ps2::os::path(argv[4]), 0)) return 1;
++    if (!vu0_dir.empty() && !load(ps2::os::path(vu0_dir), 0)) return 1;
++    // A game that keeps its VU0 code in its program file needs no recording run: the code as it lies in VU0 memory, and where it is started.
++    if (!vu0_image.empty()) {
++        std::vector<std::uint8_t> code(4096);
++        std::ifstream f(ps2::os::path(vu0_image), std::ios::binary);
++        if (!f.read(reinterpret_cast<char *>(code.data()), 4096) || f.peek() != std::ifstream::traits_type::eof()) {
++            std::fprintf(stderr, "VU0 image must contain 4096 bytes: %s\n", vu0_image.c_str());
++            return 1;
++        }
++        for (const char *at = vu0_entries.c_str();;) {
++            unsigned entry = 0;
++            int consumed = 0;
++            if (std::sscanf(at, "%x%n", &entry, &consumed) != 1 || entry >= 4096u || (entry & 7u) || (at[consumed] && at[consumed] != ',')) {
++                std::fprintf(stderr, "VU0 image: invalid address list: %s\n", vu0_entries.c_str());
++                return 1;
++            }
++            ps2::vurecomp::Input in{0, entry, code, 0};
++            in.key = ps2::vurecomp::input_key(in);
++            inputs.push_back(std::move(in));
++            if (!at[consumed]) break;
++            at += consumed + 1;
++        }
++    }
+     const ps2::vurecomp::Result result = ps2::vurecomp::generate_files(std::move(inputs), out_dir, 0);
+     std::printf("%zu VU programs, %zu of them jump targets%s\n", result.programs, result.jump_targets, result.skipped ? ", the rest left to the interpreter" : "");
+     return 0;
+diff --git a/scripts/test_vu0_codegen.py b/scripts/test_vu0_codegen.py
+index cbc8b76..0df26d5 100644
+--- a/scripts/test_vu0_codegen.py
++++ b/scripts/test_vu0_codegen.py
+@@ -414,6 +414,9 @@ with tempfile.TemporaryDirectory(prefix='vu0-codegen-') as tmp:
+     run([cli, '-', str(tmp / 'only-zero'), '--vu0-dir', str(record)])
+     key = zero.stem.split('_')[0]
+     assert 'vu0_' + key in (tmp / 'only-zero' / 'vu1_table.cpp').read_text()
++    entry = zero.stem.split('_')[1]
++    run([cli, '-', str(tmp / 'image'), '--vu0-image', str(zero), entry])
++    assert 'vu0_' + key in (tmp / 'image' / 'vu1_table.cpp').read_text(), 'an image and a recording give the same program'
+     run([cli, str(one_dir), str(tmp / 'mixed'), '--vu0-dir', str(record)])
+     table = (tmp / 'mixed' / 'vu1_table.cpp').read_text()
+     # The VU1 copy of the same code has a key of its own: a VU1 key leaves the address out (program_key_moved), a VU0 key keeps it.
+@@ -421,7 +424,9 @@ with tempfile.TemporaryDirectory(prefix='vu0-codegen-') as tmp:
+     run([cli, str(one_dir), str(tmp / 'legacy')])
+     assert 'vu0_' not in (tmp / 'legacy' / 'vu1_table.cpp').read_text()
+     for args in [['-', str(tmp / 'bad')], [str(one_dir), str(tmp / 'bad'), '--unknown', str(record)],
+-                 ['-', str(tmp / 'bad'), '--vu0-dir', str(tmp / 'missing')]]:
++                 ['-', str(tmp / 'bad'), '--vu0-dir', str(tmp / 'missing')],
++                 ['-', str(tmp / 'bad'), '--vu0-image', str(zero), '0001'], ['-', str(tmp / 'bad'), '--vu0-image', str(zero), '10,'],
++                 ['-', str(tmp / 'bad'), '--vu0-image', str(zero)]]:
+         assert subprocess.run([cli] + args, cwd=ROOT, capture_output=True).returncode != 0
+     (record / 'invalid.bin').write_bytes(bytes(4096))
+     (record / (key + '_0001.bin')).write_bytes(zero.read_bytes())

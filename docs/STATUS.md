@@ -46,13 +46,20 @@ the machine was busy with other work.
   hit its time limit 360 frames before its end, so memory at the end was not compared.
 - `vu-kick-store` has since been replaced, see above.
 
-## 2026-12-24 · Second cup race, scouting only
+## 2026-12-24 · Second cup race
 
-`tools/drive.py --line` follows a closed line that `tools/line.py` makes from the game's own waypoints, with the forks and
-speeds the rivals chose. With `--margin 1.25 --look 0.6 --back-to-line 2` it finished Flip Out third of eight in
-5:18.00, 0.49 s behind the winner, without a reset. That run drew only around captures; the fully drawn replay of
-its input (`tests/flip-out-race.inputs`) is still to come. The first attempt, following the rivals' trails, was stuck at a wall
-on lap one, so the driver can now reverse, and `--give-up` ends a lost run.
+Flip Out, third of eight in 5:18.00, 0.49 s behind the winner, best lap 1:43.26, five power-ups used, no reset. Rookie Cup 1 after two
+races: Player 1 first with 16 points, level with Tiberius. Then Car Go loads and its race starts.
+
+- `tools/drive.py --line` follows a closed line that `tools/line.py` makes from the game's own waypoints, with the forks and speeds the
+  rivals chose (`--margin 1.25 --look 0.6 --back-to-line 2 --use-items`). It was found in runs that drew only around captures; its
+  input is `tests/flip-out-race.inputs`.
+- That input fully drawn with the software renderer: from the start grid to frame 45,720 (`flipout`, lap three, stopped by its time
+  limit), and from frame 44,990 through the finish, result, standings and the loading of Car Go (`fo-b`, `cg-grid`). The second part starts
+  from a state reached without drawing every frame. Of the 13 captures both have, the first three still differ and the last
+  ten are identical.
+- The first attempt, following the rivals' trails, was stuck at a wall on lap one, so the driver can now reverse, and `--give-up`
+  ends a lost run.
 
 ## 2026-12-24 · First cup race
 

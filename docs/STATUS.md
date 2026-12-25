@@ -2,6 +2,24 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-25 · Rookie Cup 2 and the track So Refined
+
+From the card with the finished Rookie Cup 1, every frame drawn, in parts that each start from the saved state of the drawn part before:
+
+| Race | Place | Time |
+| --- | --- | --- |
+| So Refined | 2 of 8 | 5:31.08 |
+| Car Go | 2 of 8 | 5:28.88 |
+| True Grits | 3 of 8, two resets | 4:59.10 |
+
+- Final standings: Tiberius 24 points, Player 1 22 and second on total time, Muscle Car 22. Silver trophy, nothing unlocked, saved; `mcformat.py check` finds no error.
+  `rc2-ev1` to `rc2-ev4`, `tgd1` to `tgd3` on the graphics card, the last menus (`tg-end`) in software. The input is `tests/rookie-cup-2.inputs`.
+- So Refined was also replayed alone (`sr-ev`) with the same result.
+- A scouting run that drew only every 300th frame won the cup with gold on total time and unlocked the EA Rookie Cup, Passing Through and the car Mandrake. Its input
+  does not repeat True Grits when every frame is drawn: the speed differs by 1 mph in the first collision, and the car later leaves the road (`rc2-ev5`). The menus
+  before the race are the same. Skipping frames is the likely cause and is not proven for this race. The runner reported no error, only the pictures show it.
+- From that gold card the EA Rookie Cup was driven in scouting runs as well: Passing Through first in 6:05.90, So Refined fourth, Flip Out fourth, silver trophy. A replay with every frame drawn is open.
+
 ## 2026-12-25 · Two players
 
 2 Players, Single Race, True Grits, three laps in split screen with a controller in each port and six rivals. With one controller the game asks for
@@ -80,8 +98,11 @@ the one before (`cge-1` to `cge-3`, frames 51,075 to 73,600). None of the 382 ca
 
 ## 2026-12-25 · Slow uploads on some starts
 
+Later the same day the real fault came up in this game, in 2 of 14 starts on the graphics card with the patch: an upload of 2.0 MB took 878 ms (`rc2-ev1`), one of 2.5 MB 1,584 ms (`tgd4`).
+Both times the runner changed over at once and went on at the usual pace. `rc2-ev1` shares its input with `sr-ev`, which had no fault: 38 of 38 pictures are the same. The first test, before that:
+
 With an NVIDIA card under Linux, copying a frame's data to the card can become hundreds of times slower during some starts; the game then
-shows a picture every few seconds until it is restarted. This was seen in sister projects with the same renderer, not in this game.
+shows a picture every few seconds until it is restarted. This was first seen in sister projects with the same renderer.
 [host-uploads.patch](../patches/host-uploads.patch) from the Racing Battle project times the copies and changes over to buffers in ordinary
 memory after a slow one. 2,000 frames of the last lap on Car Go on an NVIDIA card under Linux, three times:
 
@@ -91,8 +112,7 @@ memory after a slow one. 2,000 frames of the last lap on Car Go on an NVIDIA car
 | changeover forced at the 200th large upload | 1,788, changeover in the log | 222 |
 | ordinary memory from the start | 2,010 | 0 |
 
-All 41 pictures, the final state and the memory card are the same in the three runs. The real fault did not occur, so only the forced
-changeover is tested. The half-second stall below may have another cause.
+All 41 pictures, the final state and the memory card are the same in the three runs. The real fault did not occur in these three runs. The half-second stall below may have another cause.
 
 ## 2026-12-24 · Player setup and packages
 

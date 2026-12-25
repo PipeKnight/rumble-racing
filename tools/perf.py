@@ -1,4 +1,4 @@
-"""Time the Flip Out race start with all eight cars from a saved state, 1x and 2x, on all cores and on two of them.
+"""Time a race start with all eight cars from a saved state, 1x and 2x, on all cores and on two of them. The default is Flip Out.
 
 Meaningful only while nothing else uses the machine. The input is the recorded race
 (tests/flip-out-race.inputs) given as --press and --axis, so no driver process takes part. Every measured run comes after an
@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-FIRST = 27970       # the frame of the saved state, just before the countdown ends
+FIRST = 27970       # the frame of the saved state for Flip Out, just before the countdown ends
 BUDGET = 1001 / 60  # ms per frame at 59.94 Hz
 PAUSE = 1000.0      # a longer frame means that the job was paused: the run does not count
 BUTTONS = {0: "select", 3: "start", 4: "up", 5: "right", 6: "down", 7: "left", 8: "l2", 9: "r2", 10: "l1", 11: "r1", 12: "triangle",
@@ -58,7 +58,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("disc", type=lambda p: Path(p).resolve(strict=True))
     parser.add_argument("--work", type=Path, default=ROOT / "local")
-    parser.add_argument("--state", type=Path, default=ROOT / "local/probes/grid/state.bin", help="saved at frame 27970, with card.ps2 beside it")
+    parser.add_argument("--state", type=Path, default=ROOT / "local/probes/grid/state.bin", help="saved at the frame of --first, with card.ps2 beside it")
+    parser.add_argument("--first", type=int, default=FIRST, help="the frame at which the state was saved")
+    parser.add_argument("--inputs", type=Path, default=ROOT / "tests/flip-out-race.inputs", help="recorded race on that track")
     parser.add_argument("--build", default="build", help="folder of the runner in the work folder, such as build-avx2")
     parser.add_argument("--runner", type=Path)
     parser.add_argument("--frames", type=int, default=1200)
@@ -76,11 +78,14 @@ def main():
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir()
     vu.mkdir(exist_ok=True)
-    end, allowed = FIRST + args.frames, sorted(os.sched_getaffinity(0))
-    inputs = presses(ROOT / "tests/flip-out-race.inputs", end)
+    end, allowed = args.first + args.frames, sorted(os.sched_getaffinity(0))
+    inputs = presses(args.inputs, end)
     results = {"allowed_cores": allowed, "load_before": os.getloadavg()}
 
     def run(name, scale, cores, save=False):
+        now = sorted(os.sched_getaffinity(0))
+        if now != allowed:
+            raise RuntimeError(f"{name}: the machine now allows the cores {now}, at the start it was {allowed}; measure again")
         folder = out / name
         folder.mkdir()
         shutil.copyfile(state.with_name("card.ps2"), folder / "card.ps2")

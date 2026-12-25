@@ -10,7 +10,7 @@ Nothing here is met until STATUS.md names the run that showed it.
 | One race started, driven and finished; result screen | seen headless with a test driver (`race3`) |
 | Stunt landed and boost gained; tornado used in a pack | seen; the game has no rocket (docs/GAME.md) |
 | Music, engine, speech and effects audible and in step | open; chip output recorded, not listened to |
-| Championship progress saved and reloaded in a new process | seen: Rookie Cup 1 won, saved, and Rookie Cup 2 open after a new start (`cup-reload`); a new card is formatted by the game (`fmt4`) |
+| Championship progress saved and reloaded in a new process | seen: Rookie Cups 1 and 2 finished and saved, and Rookie Cup 2 open after a new start (`cup-reload`); a new card is formatted by the game (`fmt4`) |
 | Two players: separate control, boost and finishing order | seen with a test driver: own cars, own controllers, first and fourth (`two-ev2`); real controllers open |
 | Classic pad; optional analog triggers, if the game reads pressure | open |
 | Window, 1x and 2x, 16:9 request, ultrawide bars | 1920x1080 seen on a virtual screen, 4:3 with side bars; the rest open |

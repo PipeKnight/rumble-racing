@@ -14,7 +14,7 @@ Everything was tested with programs that press the buttons, on Linux and without
 
 | | |
 | --- | --- |
-| Seen working | Rookie Cup 1 to the gold trophy (True Grits, Flip Out, Car Go), saved and still there after a restart, a new memory card, a race for two players in split screen, a Stunt Challenge, a saved track record |
+| Seen working | Rookie Cup 1 to the gold trophy (True Grits, Flip Out, Car Go), saved and still there after a restart, Rookie Cup 2 with the track So Refined, a new memory card, a race for two players in split screen, a Stunt Challenge, a saved track record |
 | Setup | From the Linux package with a real disc image, and a start with each setting for RecompLauncher |
 | Not tested by hand | Screen, sound and films, real controllers |
 | Not tested with a disc | A real Windows PC and a Mac. There the packages were only built, and tested with a made-up program; under Wine the Windows setup scripts built the game and it showed its first screens |

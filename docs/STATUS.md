@@ -2,6 +2,12 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-25 · The track Passing Through
+
+First race of the EA Rookie Cup, every frame drawn on the graphics card, in two parts (`ptd1`, `ptd2`): first of eight in 6:03.15, 4.80 s ahead of Maelstrom, best lap
+1:53.58, no reset, 79 captures, none empty, no untranslated code. The input is `tests/passing-through-race.inputs`. The race starts from a card on which the scouting run described
+below had won Rookie Cup 2, because only that unlocks the cup; the game itself wrote the card. The rest of this cup has been driven in scouting runs only.
+
 ## 2026-12-25 · Rookie Cup 2 and the track So Refined
 
 From the card with the finished Rookie Cup 1, every frame drawn, in parts that each start from the saved state of the drawn part before:
@@ -18,7 +24,7 @@ From the card with the finished Rookie Cup 1, every frame drawn, in parts that e
 - A scouting run that drew only every 300th frame won the cup with gold on total time and unlocked the EA Rookie Cup, Passing Through and the car Mandrake. Its input
   does not repeat True Grits when every frame is drawn: the speed differs by 1 mph in the first collision, and the car later leaves the road (`rc2-ev5`). The menus
   before the race are the same. Skipping frames is the likely cause and is not proven for this race. The runner reported no error, only the pictures show it.
-- From that gold card the EA Rookie Cup was driven in scouting runs as well: Passing Through first in 6:05.90, So Refined fourth, Flip Out fourth, silver trophy. A replay with every frame drawn is open.
+- From that gold card the EA Rookie Cup was driven in scouting runs as well: Passing Through first in 6:05.90, So Refined fourth, Flip Out fourth, silver trophy.
 
 ## 2026-12-25 · Two players
 

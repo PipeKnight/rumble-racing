@@ -2,6 +2,17 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-25 · A short look at the other nine tracks
+
+The code `LEAITEPUC` from the same public list opened the Elite cars and every track for single races except Circus Minimus, which has the code `ZEAGTLUKE`. Each track was loaded from
+the track selection with eight cars and the Elite version of the Silver Streak and driven for about 68 seconds:
+
+- Falls Down, The Gauntlet, Touch and Go, Surf and Turf, Coal Cuts, Wild Kingdom, Over Easy, Outer Limits (`tr6` to `tr13`) and Circus Minimus (`cm`). No untranslated code, no crash, all captures show a
+  picture. Circus Minimus is short enough that the whole race fitted in (first of eight, 1:01.58).
+- With the six tracks driven before, all 15 tracks of the selection have been loaded and driven at least that long.
+- Limits: software renderer, only every 150th frame drawn while driving, and the pictures looked at in small size. So this looks for missing code and failed loading, not for faults in the picture.
+  On Wild Kingdom the test driver left the road and used three resets, on Surf and Turf one.
+
 ## 2026-12-25 · Pro Cup 1 opened by password, the track Sun Burn
 
 - Game Options → Load and Save → Password shows the cup password for the present progress and takes one. After Rookie Cup 2 it shows `KZOIEC2P1`, the code that a public

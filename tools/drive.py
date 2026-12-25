@@ -77,6 +77,14 @@ class Pipe:
     def pad(self, buttons=(), lx=CENTER):
         return self.send(sum(1 << BUTTON[b] for b in set(buttons)), lx)
 
+    def pad2(self, buttons=(), lx=CENTER):
+        """The second controller; to be sent before pad() or send() of the same frame."""
+        return self.send2(sum(1 << BUTTON[b] for b in set(buttons)), lx)
+
+    def send2(self, mask, lx):
+        os.write(self.out, struct.pack("<cHBB", b"H", mask, lx, 0))
+        return [mask, lx]
+
     def send(self, mask, lx):
         os.write(self.out, struct.pack("<cHBB", b"G", mask, lx, 0))
         return [mask, lx]
@@ -103,8 +111,8 @@ def cars(pipe):
     return found
 
 
-def player(pipe):
-    address, = struct.unpack("<I", pipe.read(PLAYER, 4))
+def player(pipe, seat=0):
+    address, = struct.unpack("<I", pipe.read(PLAYER + 4 * seat, 4))
     if 0x100000 < address < 0x2000000 - 0x190 and Car(address, pipe.read(address, 0x190)).kind == 1:
         return address
     return None
@@ -119,8 +127,8 @@ class Lost(Exception):
 
 
 class Driver:
-    def __init__(self, args):
-        self.args = args
+    def __init__(self, args, seat=0, menu=()):
+        self.args, self.seat, self.menu = args, seat, menu
         self.trails, self.events, self.address = {}, [], None
         self.previous = self.trail = None
         self.index = self.still = 0
@@ -135,24 +143,24 @@ class Driver:
         self.mark = 0, 0.0      # frame and progress of the last real advance
 
     def note(self, frame, kind, **data):
-        self.events.append({"frame": frame, "event": kind, **data})
+        self.events.append({"frame": frame, "event": kind, **({"player": 2} if self.seat else {}), **data})
         print(json.dumps(self.events[-1]), flush=True)
 
     def step(self, frame, pipe):
         rivals = cars(pipe)
-        if self.address is None and len(rivals) < 7 and not self.args.solo:
+        if self.address is None and len(rivals) < (6 if self.args.two else 7) and not self.args.solo:
             return set(), 128
         if self.address is None:
-            self.address = player(pipe)
+            self.address = player(pipe, self.seat)
             if self.address is None:
                 return set(), 128
-            self.note(frame, "player", address=hex(self.address))
+            self.note(frame, "car", address=hex(self.address))
         me = Car(self.address, pipe.read(self.address, 0x190))
         if me.laps != self.laps:
             self.note(frame, "laps", laps=me.laps)
             self.laps = me.laps
         if self.args.laps and me.laps >= self.args.laps:  # the menus after the race are left to --menu
-            return {b for f, b, n in self.args.menu if f <= frame < f + n}, CENTER
+            return {b for f, b, n in self.menu if f <= frame < f + n}, CENTER
         for car in rivals:
             trail = self.trails.setdefault(car.slot, [(*car.at, frame)])
             if flat(car.at, trail[-1]) > 1.5:
@@ -230,7 +238,7 @@ class Driver:
 
     def use_item(self, frame, me, buttons):
         """Use a held item after a second, as a press of eight frames."""
-        if self.args.use_items and any(i >= 0 for i in me.items):
+        if self.args.use_items and not self.seat and any(i >= 0 for i in me.items):
             self.use += 1
             if 60 <= self.use < 68:
                 if self.use == 60:
@@ -319,6 +327,8 @@ def main():
     parser.add_argument("--stop", type=int, default=1 << 40, help="frame at which --menu takes over again")
     parser.add_argument("--laps", type=int, default=3, help="stop driving after this many laps; 0 never")
     parser.add_argument("--menu", default="", help="FRAME:BUTTON[:FRAMES],... before or after the race")
+    parser.add_argument("--menu2", default="", help="the same for the second controller; it is plugged in if this is given, \"-\" for no press")
+    parser.add_argument("--two", action="store_true", help="drive the car of player 2 as well, without items")
     parser.add_argument("--use-items", action="store_true")
     parser.add_argument("--solo", action="store_true", help="no rivals, as in Stunt Challenge; needs --line")
     parser.add_argument("--stunt", choices=("up", "down", "left", "right"))
@@ -330,23 +340,35 @@ def main():
     parser.add_argument("--back-to-line", type=float, default=1.0, help="how hard to steer back to the line")
     parser.add_argument("--give-up", type=int, default=0, metavar="FRAMES", help="end after so many frames without progress, or a lap behind")
     args = parser.parse_args()
-    args.menu = menu = [(int(f), b, int(n[0]) if n else 8) for f, b, *n in (i.split(":") for i in args.menu.split(",") if i)]
+    second = bool(args.menu2) or args.two
+    args.menu, args.menu2 = ([(int(f), b, int(n[0]) if n else 8) for f, b, *n in (i.split(":") for i in text.split(",") if i not in ("", "-"))]
+                             for text in (args.menu, args.menu2))
+    menu = args.menu
     pipe = Pipe(args.commands, args.replies)
-    driver, sent, lost = Driver(args), {}, False
+    driver, other, sent, lost = Driver(args, menu=menu), Driver(args, 1, args.menu2) if args.two else None, {}, False
     if args.trails:
         driver.trails = {int(k): v for k, v in json.loads(args.trails.read_text()).items()}
     replay = json.loads(args.replay.read_text()) if args.replay else None
     try:
         while (frame := pipe.frame()) is not None:
             if replay is not None:
-                mask, lx = replay.get(str(frame), [0, CENTER])
-                pipe.send(mask, lx)
+                state = replay.get(str(frame), [0, CENTER])
+                if len(state) == 4 or second:  # with a second controller
+                    second = True
+                    pipe.send2(*state[2:] or (0, CENTER))
+                pipe.send(*state[:2])
                 continue
             buttons, steer = {b for f, b, n in menu if f <= frame < f + n}, 128
             if args.start <= frame < args.stop:
                 buttons, steer = driver.step(frame, pipe)
-            state = pipe.pad(buttons, steer)
-            if state != [0, CENTER]:
+            more = []
+            if second:
+                buttons2, steer2 = {b for f, b, n in args.menu2 if f <= frame < f + n}, CENTER
+                if other and args.start <= frame < args.stop:
+                    buttons2, steer2 = other.step(frame, pipe)
+                more = pipe.pad2(buttons2, steer2)
+            state = pipe.pad(buttons, steer) + more
+            if any(state[0::2]) or any(x != CENTER for x in state[1::2]) or second and not sent:
                 sent[frame] = state
     except (BrokenPipeError, struct.error):
         pass
@@ -355,7 +377,7 @@ def main():
     if replay is None:
         (args.output / "inputs.json").write_text(json.dumps(sent, separators=(",", ":")))
         (args.output / "trails.json").write_text(json.dumps(driver.trails))
-        (args.output / "events.json").write_text(json.dumps({"stats": driver.stats, "events": driver.events}, indent=1))
+        (args.output / "events.json").write_text(json.dumps({"stats": driver.stats, "events": driver.events + (other.events if other else [])}, indent=1))
         print(json.dumps(driver.stats), flush=True)
     return 3 if lost else 0
 

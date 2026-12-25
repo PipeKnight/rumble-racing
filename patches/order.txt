@@ -100,4 +100,5 @@ vu0-image.patch
 vu0-fixed-jumps.patch
 upstream-vu0-known-flushed.patch
 vu0-fast-calls.patch
+test-driver-pad2.patch
 host-uploads.patch

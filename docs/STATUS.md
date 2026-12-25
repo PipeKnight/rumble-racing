@@ -2,6 +2,20 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-25 · Two players
+
+2 Players, Single Race, True Grits, three laps in split screen with a controller in each port and six rivals. With one controller the game asks for
+the second and goes no further (`two1`).
+
+- Both players choose their car on their own half of the screen; player 2's "Ready" leaves player 1's choice open (`two2`).
+- `tools/drive.py --two` steered both cars, each through its own controller: player 1 with power-ups, player 2 without. Player 2 first in 4:40.91, 0.02 s ahead of
+  Tiberius, player 1 fourth in 4:55.03 after two resets (`two3`, only every 300th frame drawn).
+- `two-ev2`: the same input (`tests/two-players-race.inputs`: frame, buttons and stick of player 1, buttons and stick of player 2) from power-on with every frame drawn on the
+  graphics card. The result table is the same, none of the 77 captures is empty and no untranslated code was met.
+- `patches/test-driver-pad2.patch` lets the test driver plug in and use the second controller. It does nothing in normal play.
+
+Real controllers, two players in a cup, stunt mode or Showdown, and the speed of split screen are open.
+
 ## 2026-12-25 · Release 0.1.0
 
 Published from commit 6109909. The released files were checked before that, on a copy:

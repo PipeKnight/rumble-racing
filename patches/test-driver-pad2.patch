@@ -1,0 +1,20 @@
+The test driver can also send input for the second controller
+
+'H' <u16 buttons> <u8 left stick x> <u8 unused>, before the 'G' of the frame. Nothing happens without PS2_DRIVE.
+
+diff --git a/runtime/src/system.cpp b/runtime/src/system.cpp
+--- a/runtime/src/system.cpp
++++ b/runtime/src/system.cpp
+@@ -188,6 +188,12 @@
+         if (command == 'R') {
+             good = std::fread(words, sizeof words, 1, in) == 1 && words[0] < kRamSize && words[1] <= kRamSize - words[0] &&
+                    std::fwrite(g_ram + words[0], 1, words[1], out) == words[1] && std::fflush(out) == 0;
++        } else if (command == 'H') {  // the second controller for this frame, in the form of 'G'; the first one plugs it in
++            good = std::fread(words, 4, 1, in) == 1;
++            if (!good) break;
++            set_pad_connected(1, true);
++            set_pad_buttons(static_cast<std::uint16_t>(words[0]), 1);
++            set_pad_axis(2, static_cast<std::uint8_t>(words[0] >> 16), 1);
+         } else if (command == 'G') {
+             good = std::fread(words, 4, 1, in) == 1;
+             if (!good) break;

@@ -2,6 +2,26 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-25 · Speed on two and four slow cores
+
+`tools/perf.py` on an idle machine: race starts with all eight cars, 1,194 frames each, drawing uncapped and without the presentation to a screen. The machine has slow
+cores (Intel E-cores, 3.5 GHz at most) but a fast graphics card (RTX 4000 SFF Ada). The game needs 59.94 frames a second, 16.7 ms each.
+
+| Track | Cores | Scale | Average fps | 1 % low | Slowest frame | Frames over 16.7 ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| Flip Out | 2 | 1x | 136.2 | 94.8 | 11.3 ms | 0 |
+| Flip Out | 2 | 2x | 98.6 | 65.4 | 16.9 ms | 1 |
+| Flip Out | 4 | 1x | 169.4 | 118.9 | 8.8 ms | 0 |
+| Flip Out | 4 | 2x | 131.1 | 95.0 | 12.0 ms | 0 |
+| So Refined | 2 | 1x | 120.0 | 82.3 | 16.3 ms | 0 |
+| So Refined | 2 | 2x | 90.2 | 60.5 | 17.2 ms | 4 |
+| So Refined | 4 | 1x | 143.4 | 101.8 | 10.1 ms | 0 |
+| So Refined | 4 | 2x | 114.3 | 85.4 | 12.2 ms | 0 |
+
+- Two such cores are enough for full speed in these two scenes. No long pause like the one of 24 December, and no vector program ran interpreted.
+- The older runner of 24 December reached 93.5 on Flip Out with two cores at 1x. One run per setting each time.
+- Slow graphics hardware is not covered by this, nor are split screen and the other tracks.
+
 ## 2026-12-25 · The track Passing Through
 
 First race of the EA Rookie Cup, every frame drawn on the graphics card, in two parts (`ptd1`, `ptd2`): first of eight in 6:03.15, 4.80 s ahead of Maelstrom, best lap

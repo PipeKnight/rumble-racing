@@ -2,6 +2,19 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-25 · Release 0.1.0
+
+Published from commit 6109909. The released files were checked before that, on a copy:
+
+- The six checksums match and the provenance names the commit. The Windows EXE, both ZIPs, the AppImage and the tarball hold the icon or the launcher
+  profile of the source, or both. The DMG was not opened.
+- AppImage: the setup with a copy of the disc image whose boot file has the retail name, and a start with each launcher setting (dummy screen, software
+  renderer, 150 frames each), 7 minutes together. The finished runner has the change-over of `host-uploads`. A cut image, a stray file and another
+  game's disc are refused. The tarball holds the same files as the AppImage and played 300 frames with that setup.
+- Windows: the files inside the EXE were taken out and used under Wine. Setup 9 minutes 27 seconds, 33 vector programs ready, then 1,500 frames with the software
+  renderer up to the memory card question. The EXE itself was started only on GitHub's Windows machine, where it names its version, lists its options and
+  refuses a wrong image. Its download of the tools is untested.
+
 ## 2026-12-25 · A finished cup, saved and reloaded
 
 From the saved state after Car Go, fully drawn, clock fixed with `--rtc`:

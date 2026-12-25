@@ -16,7 +16,7 @@ Nothing here is met until STATUS.md names the run that showed it.
 | Window, 1x and 2x, 16:9 request, ultrawide bars | 1920x1080 seen on a virtual screen, 4:3 with side bars; the rest open |
 | 40 FPS or more on UHD 770 at 1x | open; on slow cores with a fast graphics card 1x is above 90 on average |
 | Windows, Linux and macOS packages | all three built on GitHub; set up from a disc image on Linux and, without the EXE itself, under Wine; macOS with a disc open |
-| RecompLauncher 5 of 6 | open; profile written, not submitted |
+| RecompLauncher 5 of 6 | open; submitted on 2026-12-25 with 0.1.0, the score on the launcher's card has not been seen |
 
 Known trouble spots in the public ports, to be compared here: slowdown in busy
 scenes, `RSQRT.S` and object shadows, name-entry panel, clipping, audio driver

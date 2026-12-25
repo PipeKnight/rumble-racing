@@ -27,6 +27,9 @@ cores (Intel E-cores, 3.5 GHz at most) but a fast graphics card (RTX 4000 SFF Ad
 | So Refined | 4 | 1x | 143.4 | 101.8 | 10.1 ms | 0 |
 | So Refined | 4 | 2x | 114.3 | 85.4 | 12.2 ms | 0 |
 
+- Method: no window, picture copied back. Without a window the runner copies every finished picture back from the card, which a player's machine does not do. The project The Fast
+  and the Furious measured up to 40 % lower rates at 2x to 4x because of it, so these figures are too low rather than too high, above all at 2x. The figures of 24 December were taken the same way.
+  `tools/perf.py --window` now draws straight into a window shrunk to 64x48 and also reports the card's own time per picture. Figures with it are open.
 - Two such cores are enough for full speed in these two scenes. No long pause like the one of 24 December, and no vector program ran interpreted.
 - The older runner of 24 December reached 93.5 on Flip Out with two cores at 1x. One run per setting each time.
 - Slow graphics hardware is not covered by this, nor are split screen and the other tracks.

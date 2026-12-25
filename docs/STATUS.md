@@ -2,6 +2,39 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-25 · One player's report on Windows with an AMD card
+
+Version 0.1.0, set up through RecompLauncher on a real Windows 11 PC, the first one known here. About five minutes at 3x through Direct3D 12, with a controller; the player rated it "Plays Great".
+
+- In the race the log shows between 57.9 and 61 pictures a second, almost always 60. The lowest figures of the run, 48 to 52, fall in the intro film, for a few seconds; the cause is not known.
+- The sound queue never ran dry. No untranslated code, no crash; the player closed the window.
+- Not shown by it: saving (nothing was written to the card), longer play, and slower PCs. This one is fast.
+
+## 2026-12-25 · Speed at 1x to 4x, drawn straight into a window
+
+`tools/perf.py --window` on an idle machine, runner of 0.1.0 with the test driver's second controller: the race start on So Refined with all eight cars, the same 769 frames in every run,
+uncapped, in a window of 64x48. Slow cores (Intel E-cores, 3.5 GHz at most) and a fast graphics card (RTX 4000 SFF Ada). The game needs 59.94 frames a second, 16.7 ms each.
+
+| Scale | Cores | Average fps | 5 % low | 1 % low | Slowest frame | Frames over 16.7 ms | Card's own time per picture |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1x | 2 | 133.7 | 102.4 | 99.0 | 10.3 ms | 0 | 2.3 ms at 0.8 to 0.9 GHz |
+| 1x | 4 | 156.6 | 119.8 | 116.7 | 8.7 ms | 0 | |
+| 1x | 8 | 153.9 | 118.1 | 115.0 | 8.8 ms | 0 | |
+| 2x | 2 | 101.5 | 81.1 | 78.3 | 13.2 ms | 0 | 3.2 ms at 0.9 GHz |
+| 2x | 4 | 129.2 | 95.0 | 89.2 | 11.6 ms | 0 | |
+| 2x | 8 | 126.2 | 92.9 | 87.5 | 11.6 ms | 0 | |
+| 3x | 2 | 88.6 | 66.9 | 63.5 | 16.1 ms | 0 | 4.1 ms at 1.1 GHz |
+| 3x | 4 | 110.6 | 79.1 | 74.2 | 13.7 ms | 0 | |
+| 3x | 8 | 107.4 | 77.1 | 72.6 | 14.1 ms | 0 | |
+| 4x | 2 | 80.3 | 58.1 | 54.6 | 18.6 ms | 26 | 4.1 ms at 1.5 GHz |
+| 4x | 4 | 98.9 | 66.5 | 61.7 | 16.5 ms | 0 | |
+| 4x | 8 | 95.3 | 65.2 | 60.6 | 17.0 ms | 1 | |
+
+- In this scene two such cores hold full speed up to 3x and four at 4x. Eight are no faster than four. One run per setting.
+- The card's time is the median of 90 pictures of the unmeasured run, every drawing command timed by itself. The card was far from busy and lowered its clock, by a different amount at each
+  scale, so these times cannot be compared with each other directly and say little about a weak card.
+- Other scenes, split screen and slow graphics hardware are not covered.
+
 ## 2026-12-25 · A short look at the other nine tracks
 
 The code `LEAITEPUC` from the same public list opened the Elite cars and every track for single races except Circus Minimus, which has the code `ZEAGTLUKE`. Each track was loaded from
@@ -22,7 +55,7 @@ the track selection with eight cars and the Elite version of the Silver Streak a
 - First race, Sun Burn, every frame drawn on the graphics card (`sund2`): third of eight in 3:36.86, best lap 1:08.53, no reset, no untranslated code. The tornado of the game's
   power-ups came up in it. The scouting run gave the same result. The input is `tests/sun-burn-race.inputs`.
 
-## 2026-12-25 · Speed on two and four slow cores
+## 2026-12-25 · Speed on two and four slow cores, picture copied back
 
 `tools/perf.py` on an idle machine: race starts with all eight cars, 1,194 frames each, drawing uncapped and without the presentation to a screen. The machine has slow
 cores (Intel E-cores, 3.5 GHz at most) but a fast graphics card (RTX 4000 SFF Ada). The game needs 59.94 frames a second, 16.7 ms each.
@@ -40,7 +73,7 @@ cores (Intel E-cores, 3.5 GHz at most) but a fast graphics card (RTX 4000 SFF Ad
 
 - Method: no window, picture copied back. Without a window the runner copies every finished picture back from the card, which a player's machine does not do. The project The Fast
   and the Furious measured up to 40 % lower rates at 2x to 4x because of it, so these figures are too low rather than too high, above all at 2x. The figures of 24 December were taken the same way.
-  `tools/perf.py --window` now draws straight into a window shrunk to 64x48 and also reports the card's own time per picture. Figures with it are open.
+  `tools/perf.py --window` now draws straight into a window shrunk to 64x48 and also reports the card's own time per picture; its figures are in the section above.
 - Two such cores are enough for full speed in these two scenes. No long pause like the one of 24 December, and no vector program ran interpreted.
 - The older runner of 24 December reached 93.5 on Flip Out with two cores at 1x. One run per setting each time.
 - Slow graphics hardware is not covered by this, nor are split screen and the other tracks.

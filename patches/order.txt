@@ -100,3 +100,4 @@ vu0-image.patch
 vu0-fixed-jumps.patch
 upstream-vu0-known-flushed.patch
 vu0-fast-calls.patch
+host-uploads.patch

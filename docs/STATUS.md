@@ -2,6 +2,71 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-25 · A finished cup, saved and reloaded
+
+From the saved state after Car Go, fully drawn, clock fixed with `--rtc`:
+
+- `cup-end` (graphics card renderer, to frame 82,800): final standings with Player 1 first, 26 points to 24 for Tiberius, gold trophy, then Rookie Cup 2,
+  the track So Refined and the car Dragon unlocked. "Would you like to save current game status?" was answered with Yes, but the next
+  question, "Would you like to overwrite existing file?", also starts on No. The test took that No: "Save Aborted", nothing written.
+- `cup-save` (software renderer from here on), from the game's own memory card menu: overwrite, Yes, "Saved Successfully", 1,476 pages written.
+  `mcformat.py check` finds no error on the card.
+- `cup-reload`, a new process from power-on with only that card: the save is found and loaded, and Rookie Cup 2 is open. `cup-control`, the same
+  start with the card from before the cup: Rookie Cup 2 is locked. The Dragon was not looked at after the restart.
+
+The cup was played in parts, each from the saved state of the one before, not in one go.
+
+## 2026-12-25 · A new memory card
+
+A new player's card is unformatted. At power-on the game only says so and offers Retry and Continue; it offers to format the card in Game Options,
+Load and Save. `fmt4`: "Would you like to format this unformatted Memory Card (PS2)?" (it starts on No), Yes, "Formatting...", "Saved
+Successfully". `mcformat.py check` finds no error, and `fmt5`, a new start with that card, finds and loads the save. The card file is
+made with this first write. Whether the question after a race offers the same with an unformatted card was not tried.
+
+## 2026-12-25 · Setup tests before the release
+
+On packages of this version made on the test machine, not yet the release files:
+
+- Linux AppImage and tarball hold the same files. Setup and a start with each launcher setting passed with a copy of the disc image whose boot file has the
+  retail name `SLUS_201.74`; the check also accepts the raw image with the other name. A cut image, a stray file and another game's disc are refused.
+- Windows setup under Wine 64-bit, with the Python scripts of the package and the tool versions its installer lists: 7 minutes 21 seconds, 33 vector programs ready. The Windows
+  runner then showed the first screens in its window for 1,500 frames with the software renderer. The EXE itself, its tool download and a
+  real Windows PC are not covered.
+
+## 2026-12-25 · The window
+
+The Linux runner with its window at 1920x1080 on a virtual X screen, graphics card, 4x resolution, nothing cropped:
+started from saved states of two races on Car Go and a Stunt Challenge on Flip Out. The game is shown at 4:3 with black bars at the sides, with the
+whole picture and no menu in the way. The grey rectangle under the cars is the game's: the software renderer draws it too. A virtual screen says
+nothing about a monitor, its refresh rate or full screen.
+
+## 2026-12-25 · Packages on GitHub
+
+The workflow built and checked the packages for Windows x64, Linux x64 and macOS arm64 (commit 96371ec), with a made-up program instead of the
+game. Nobody has started the macOS package with a disc.
+
+## 2026-12-25 · Third cup race
+
+Car Go, first of eight in 5:54.86, 0.12 s ahead of Tiberius. The input, `tests/car-go-race.inputs`, was found with `tools/drive.py --line` in runs
+that drew only around captures. It was then replayed fully drawn with the software renderer in three parts, each from the saved state of
+the one before (`cge-1` to `cge-3`, frames 51,075 to 73,600). None of the 382 captures is empty and no untranslated code was met.
+
+## 2026-12-25 · Slow uploads on some starts
+
+With an NVIDIA card under Linux, copying a frame's data to the card can become hundreds of times slower during some starts; the game then
+shows a picture every few seconds until it is restarted. This was seen in sister projects with the same renderer, not in this game.
+[host-uploads.patch](../patches/host-uploads.patch) from the Racing Battle project times the copies and changes over to buffers in ordinary
+memory after a slow one. 2,000 frames of the last lap on Car Go on an NVIDIA card under Linux, three times:
+
+| Run | Uploads through ordinary memory | Directly |
+| --- | --- | --- |
+| normal | 0, no changeover in the log | all |
+| changeover forced at the 200th large upload | 1,788, changeover in the log | 222 |
+| ordinary memory from the start | 2,010 | 0 |
+
+All 41 pictures, the final state and the memory card are the same in the three runs. The real fault did not occur, so only the forced
+changeover is tested. The half-second stall below may have another cause.
+
 ## 2026-12-24 · Player setup and packages
 
 `tools/package.py` builds the packages, `.github/workflows/packages.yml` does it for Windows, Linux and macOS. On Linux the unpacked
@@ -14,7 +79,7 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
   `recomplauncher.json` (SDL's dummy screen, software renderer, 150 frames each), and card and keys lie where the profile says.
 - `tools/check_package.py`: a made-up program is built and run with the packaged sources; the controller tests pass for three layouts.
 - `recomplauncher.json` lies at the top of every package, and the app icon is cut from the official cover (packaging/ICON.md).
-- The AppImage starts, lists its options and refuses a wrong disc. The Windows and macOS packages have not been built yet.
+- The AppImage starts, lists its options and refuses a wrong disc. The Windows and macOS packages were built later, see "Packages on GitHub".
 - The translator now takes its two extra addresses from `tools/entries.txt`, so a build needs no scanner. `tools/build.py --scan` makes
   the list anew. `tools/disc.py` accepts only the boot program tested here.
 

@@ -1,32 +1,45 @@
 # Rumble Racing Recomp
 
-An independent port of *Rumble Racing* (Electronic Arts, 2001) for PlayStation 2. It compiles the game on your computer from your
-own disc and runs it in a window. It works with the US disc `SLUS-20174`, version 1.00.
+An independent port of *Rumble Racing* (Electronic Arts, 2001) for PlayStation 2. It compiles the game on your computer from your own
+disc and runs it in a window. It works with the US disc `SLUS-20174`, version 1.00, only.
 
-**There is no release and no download yet.** On Linux a test program has finished races and a Stunt Challenge, and saved and reloaded a
-track record. All of that ran without a window. Nobody has played it by hand, and Windows and macOS are untested. See
-[status](docs/STATUS.md) for what has been observed and [acceptance](docs/ACCEPTANCE.md) for what is open.
+Files are on the [Releases](https://github.com/PipeKnight/rumble-racing/releases) page from v0.1.0 on.
+**Nobody has played the port by hand yet**; the table below says what was tested and how.
 
 No game data is included. You need an image of your own disc: `.iso`, or `.bin` and `.mdf` with raw CD sectors.
 
-## Playing
+## What works, and what nobody has tested
 
-This is how it will work once there are packages.
+Everything was tested with programs that press the buttons, on Linux and without a real screen.
+
+| | |
+| --- | --- |
+| Seen working | Rookie Cup 1 to the gold trophy (True Grits, Flip Out, Car Go), saved and still there after a restart, a new memory card, a Stunt Challenge, a saved track record |
+| Setup | From the Linux package with a real disc image, and a start with each setting for RecompLauncher |
+| Not tested by hand | Screen, sound and films, real controllers |
+| Not tested with a disc | A real Windows PC and a Mac. There the packages were only built, and tested with a made-up program; under Wine the Windows setup scripts built the game and it showed its first screens |
+| Not played | Two players, Showdown, the Pro and Elite cups, the other tracks |
+
+[Status](docs/STATUS.md) names the evidence, [acceptance](docs/ACCEPTANCE.md) what is open, and [launcher features](docs/LAUNCHER.md) what
+the RecompLauncher profile covers.
+
+## Download and play
 
 | System | File | Needed first |
 | --- | --- | --- |
-| Windows x64 | `RumbleRacing-Windows-x64.exe`, or the Easy Setup ZIP for RecompLauncher | nothing; the first start downloads the build tools |
+| Windows x64 | `RumbleRacing-Windows-x64.exe`, or `RumbleRacing-Easy-Setup-Windows-x64.zip` for RecompLauncher | nothing; the first start downloads the build tools |
 | Linux x64 | `RumbleRacing-Linux-x64.AppImage` or `.tar.gz` | Python 3.10+, Clang, CMake, Ninja, curl, SDL2 development files |
-| macOS 15, Apple Silicon | `RumbleRacing-macOS-arm64.dmg` | the same, for example `brew install cmake ninja sdl2` and Xcode's command line tools |
+| macOS 15 or later, Apple Silicon | `RumbleRacing-macOS-arm64.dmg`, or the `.zip` for RecompLauncher | the same, for example `brew install cmake ninja sdl2` and Xcode's command line tools |
 
-Start it and choose your disc image. The first start builds the game, which took nine minutes on four slow cores, and needs about 200 MB,
-with a raw CD image 500 MB more for a converted copy. Later starts go straight to the game. Memory card, keys, quick saves and logs
-are kept in the data folder: `%LOCALAPPDATA%\RumbleRacingRecomp`, `~/.local/share/RumbleRacingRecomp` or
+Start it and choose your disc image. The first start builds the game, which took nine minutes on four slow cores, and needs about 200 MB, on
+Windows about 2 GB with the tools. A raw CD image needs 500 MB more for a converted copy. Later starts go straight to the game. Memory card,
+keys, quick saves and logs are kept in the data folder: `%LOCALAPPDATA%\RumbleRacingRecomp`, `~/.local/share/RumbleRacingRecomp` or
 `~/Library/Application Support/RumbleRacingRecomp`.
 
 - **F1**, or Select and Start together, opens the menu: quick saves, picture, resolution, keys, quit.
-- In the game's first layout Cross accelerates, Square brakes, L1 and L2 use the power-ups, R2 with a direction does stunts and Select puts
-  the car back on the track.
+- In the game's Configuration 1 Cross accelerates, Square brakes, L1 and L2 use the power-ups, R2 with a direction does stunts in the air
+  and Select puts the car back on the track.
+- A new memory card has to be formatted once: Game Options, Load and Save, Memory Card (PS2), then Yes. The questions about saving start on No.
 - `--controls racing-triggers` puts accelerator and brake on the triggers. L2 and R2 are then Back with a bumper, which is awkward for
   stunts, so the classic layout is the default.
 - `--help` lists every option.
@@ -63,7 +76,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
 - `patches/test-driver.patch` comes from the Enthusia project.
 - Shared fixes in `patches/` from the sister projects Wangan Midnight (`load-pads`), The Fast and the Furious (`held-textures`,
   `live-sse41`, `vif-in-place`, `no-sdl-picture` and the `--simd` choice), Kaido Battle 2 (`build-simd`, `vu-xgkick-delay`),
-  Battle Gear 3 (the `vu0-` patches and `tools/vu0.py`), Racing Battle (`exact-lines`), Bomberman Kart (`texel-rounding`, `state-version-message`), WRC 3 (`gif-path3`, the `iop-` and `gs-clut-`
+  Battle Gear 3 (the `vu0-` patches and `tools/vu0.py`), Racing Battle (`exact-lines`, `host-uploads`), Bomberman Kart (`texel-rounding`, `state-version-message`), WRC 3 (`gif-path3`, the `iop-` and `gs-clut-`
   patches, `headless-exit`, `decode-index`) and WRC 4 (`ee-dynamic-delay-slot`).
 - The `upstream-` patches are later ps2-native-recomp commits under MIT; each patch names its commits and authors.
 - `vu-xgkick-delay` and `iop-start-args` are later fixes of ps2-native-recomp by ripsnort (`ae0af58a` and `9b54f04f`, MIT), fitted to

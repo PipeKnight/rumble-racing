@@ -10,12 +10,12 @@ Nothing here is met until STATUS.md names the run that showed it.
 | One race started, driven and finished; result screen | seen headless with a test driver (`race3`) |
 | Stunt landed and boost gained; tornado used in a pack | seen; the game has no rocket (docs/GAME.md) |
 | Music, engine, speech and effects audible and in step | open; chip output recorded, not listened to |
-| Championship progress saved and reloaded in a new process | track record reloaded; two of three cup races finished and scored, cup progress not saved yet |
+| Championship progress saved and reloaded in a new process | seen: Rookie Cup 1 won, saved, and Rookie Cup 2 open after a new start (`cup-reload`); a new card is formatted by the game (`fmt4`) |
 | Two players: separate control, boost and finishing order | open, later |
 | Classic pad; optional analog triggers, if the game reads pressure | open |
-| Window, 1x and 2x, 16:9 request, ultrawide bars | open |
+| Window, 1x and 2x, 16:9 request, ultrawide bars | 1920x1080 seen on a virtual screen, 4:3 with side bars; the rest open |
 | 40 FPS or more on UHD 770 at 1x | open; on slow cores with a fast graphics card 1x is above 90 on average |
-| Windows, Linux and macOS packages | Linux seen from the package alone, without a window; others open |
+| Windows, Linux and macOS packages | all three built on GitHub; set up from a disc image on Linux and, without the EXE itself, under Wine; macOS with a disc open |
 | RecompLauncher 5 of 6 | open; profile written, not submitted |
 
 Known trouble spots in the public ports, to be compared here: slowdown in busy

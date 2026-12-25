@@ -2,6 +2,15 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-25 · Pro Cup 1 opened by password, the track Sun Burn
+
+- Game Options → Load and Save → Password shows the cup password for the present progress and takes one. After Rookie Cup 2 it shows `KZOIEC2P1`, the code that a public
+  [list](https://www.vcgamers.com/news/en/?p=134301) gives for that cup. The next code of the list, `OORKIEPUC`, was typed in on the game's own keyboard and accepted.
+  Pro Cup 1 (Sun Burn, Car Go, True Grits) was then open, and the Pro version of the Silver Streak could be chosen.
+- The list ties that code to the EA Rookie Cup, so a gold trophy there probably opens Pro Cup 1. Silver opened nothing. An unlock by a win has not been seen.
+- First race, Sun Burn, every frame drawn on the graphics card (`sund2`): third of eight in 3:36.86, best lap 1:08.53, no reset, no untranslated code. The tornado of the game's
+  power-ups came up in it. The scouting run gave the same result. The input is `tests/sun-burn-race.inputs`.
+
 ## 2026-12-25 · Speed on two and four slow cores
 
 `tools/perf.py` on an idle machine: race starts with all eight cars, 1,194 frames each, drawing uncapped and without the presentation to a screen. The machine has slow

@@ -8,8 +8,8 @@ import tempfile
 import zipfile
 
 GAME = "rumble-racing"
-REV = "6753caa7e348e86d3a47f1337602522bc476d17e"
-SHA256 = "93736475e9d6d27af1abbe7a788df28d811f64051d571f90f7e817bd3c71e715"
+REV = "ead305f033643cf9d3239cf90acc2fb676a5052e"
+SHA256 = "8ca9160fb5ff3f93666bdc38cf02412904676d37052d61222dab0c5a744e6095"
 ROOT = Path(__file__).resolve().parents[1]
 NAME = f"ps2-native-recomp-{REV}"
 

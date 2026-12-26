@@ -34,7 +34,8 @@ the RecompLauncher profile covers.
 
 Start it and choose your disc image. The first start builds the game, which took nine minutes on four slow cores, and needs about 200 MB, on
 Windows about 2 GB with the tools. A Linux system without Clang, CMake, Ninja and the SDL2 development files, such as SteamOS, downloads 320
-MB of build tools into the data folder; they take 1.5 GB there and change nothing in the system. A raw CD image needs 500 MB more for a
+MB of build tools into the data folder; they take 1.5 GB there and change nothing in the system. If the folder's name has characters that the
+tools cannot take, such as `:` `,` or `[`, they go to `~/.local/share/game-build-tools` instead. A raw CD image needs 500 MB more for a
 converted copy. Later starts go straight to the game. If something fails, the newest file in the folder `logs` says why. Memory card, keys,
 quick saves and logs are kept in the data folder: `%LOCALAPPDATA%\RumbleRacingRecomp`, `~/.local/share/RumbleRacingRecomp` or
 `~/Library/Application Support/RumbleRacingRecomp`.
@@ -102,7 +103,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
     held power-ups and their timers, a changelog of faults with their causes.
   - [rumble-racing-pc-recomp](https://github.com/ChrisCoy/rumble-racing-pc-recomp) (no licence): the waypoint
     graph of the game's own drivers and the twelve kinds of power-up.
-- `tools/linux_tools.py` with its package list and test comes from Initial D: Special Stage; the list and the way to install it from WRC: Rally Evolved. The build tools
+- `any-folder` and `tools/linux_tools.py` with its package list and test come from Initial D: Special Stage; the list and the way to install it from WRC: Rally Evolved. The build tools
   themselves come from [conda-forge](https://conda-forge.org) and are installed with [micromamba](https://github.com/mamba-org/mamba). They are downloaded to the
   player's computer and are not part of this project's files; each package keeps its own licence.
 

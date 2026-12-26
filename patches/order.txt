@@ -108,3 +108,4 @@ host-uploads.patch
 setup-pixels.patch
 draw-shortcuts.patch
 strip-blocks.patch
+any-folder.patch

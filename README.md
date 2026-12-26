@@ -78,7 +78,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
 - `patches/test-driver.patch` comes from the Enthusia project.
 - Shared fixes in `patches/` from the sister projects Wangan Midnight (`load-pads`), The Fast and the Furious (`held-textures`,
   `live-sse41`, `vif-in-place`, `no-sdl-picture` and the `--simd` choice), Kaido Battle 2 (`build-simd`, `vu-xgkick-delay`, and `warm_card()` in `tools/desktop.py`),
-  Battle Gear 3 (the `vu0-` patches and `tools/vu0.py`, `sound-driver`, `silent-clock`, the latter in the form of Initial D Special Stage, and the textures in `host-uploads`), Enthusia
+  Battle Gear 3 (the disc check in `packaging/Launcher.cs`, the `vu0-` patches and `tools/vu0.py`, `sound-driver`, `silent-clock`, the latter in the form of Initial D Special Stage, and the textures in `host-uploads`), Enthusia
   (`fullscreen-guard` and the rule for the runtime files in `tools/package.py`), Racing Battle (`exact-lines`, `host-uploads`), Bomberman Kart (`texel-rounding`, `state-version-message`), WRC 3 (`gif-path3`, the `iop-` and `gs-clut-`
   patches, `headless-exit`, `decode-index`, and `tools/together.py` with its test) and WRC 4 (`ee-dynamic-delay-slot`).
   `strip-blocks`, `setup-pixels` and `draw-shortcuts` come from WRC 3, WRC 4 and The Fast and the Furious, with a fault found and a test written in Enthusia.

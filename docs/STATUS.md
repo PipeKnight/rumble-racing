@@ -2,6 +2,16 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-26 · The disc check of the Windows EXE
+
+The EXE looks at the disc before it unpacks anything. Up to 0.1.1 it searched only the first 1,024 sectors for the game's serial. That is enough for this game, whose `SYSTEM.CNF` lies at sector
+35, but it made the EXE of my Battle Gear 3 port refuse the right disc. For 0.1.2 the check reads the disc's directory, as corrected there, and names the disc it found when it refuses one.
+
+- The released EXE of 0.1.1 itself, under Wine with .NET: accepts the disc image, also with the boot file's other name; refuses another game's disc and a file that is no disc. The setup gets
+  past the check and unpacks its files; it ends where the build tools would be installed, because Wine has no real PowerShell.
+- The new check, compiled from this source and run the same way: accepts the disc image and five made-up discs, one of them with 3,000 sectors in front of `SYSTEM.CNF`, which the EXE of 0.1.1
+  refuses. The package build on Windows repeats this with the finished EXE.
+
 ## 2026-12-26 · Linux without build tools
 
 For 0.1.2: `tools/linux_tools.py` with its package list and test, unchanged from Initial D: Special Stage. On a Linux system without Clang, CMake, Ninja, `ar` or the SDL2 development files, such as

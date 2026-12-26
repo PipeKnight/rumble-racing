@@ -17,13 +17,14 @@ def record(name, sector, size, flags=0):
     return bytes([len(data) + 1]) + data
 
 
-def plain(boot=b"SLUS_201.74", program=None):
+def plain(boot=b"SLUS_201.74", program=None, gap=0):
+    """gap: sectors in front of SYSTEM.CNF. The directory then gives its size in bytes, not in whole sectors, as some discs do."""
     elf = program or b"\x7fELF\1\1\1" + bytes(9) + struct.pack("<HHII", 2, 8, 1, 0x100008) + bytes(100) + b"/BASLUS-20174RUMRAC\0"
     files = [(b"SYSTEM.CNF;1", b"BOOT2 = cdrom0:\\" + boot + b";1\r\nVER = 1.00\r\nVMODE = NTSC\r\n"),
              (boot + b";1", elf), (b"GLBLDATA.PS2;1", b"x")]
     root = record(b"\0", 18, 2048, 2) + record(b"\1", 18, 2048, 2) + record(b"DATA", 19, 2048, 2)
     sectors = [bytes(2048)] * 16 + [b"", b"\xffCD001".ljust(2048, b"\0"), b"", record(b"A.TRK;1", 20, 1).ljust(2048, b"\0"),
-                                    b"y".ljust(2048, b"\0")]
+                                    b"y".ljust(2048, b"\0")] + [bytes(2048)] * gap
     for name, data in files:
         root += record(name, len(sectors), len(data))
         sectors.append(data.ljust(2048, b"\0"))
@@ -31,7 +32,7 @@ def plain(boot=b"SLUS_201.74", program=None):
     pvd = bytearray(b"\x01CD001\x01".ljust(2048, b"\0"))
     pvd[40:72] = b"RUMBLE".ljust(32)
     struct.pack_into("<I", pvd, 80, len(sectors))
-    pvd[156:190] = record(b"\0", 18, 2048, 2)[:34]
+    pvd[156:190] = record(b"\0", 18, len(root) if gap else 2048, 2)[:34]
     sectors[16] = bytes(pvd)
     return b"".join(sectors)
 
@@ -58,6 +59,12 @@ class DiscTest(unittest.TestCase):
         self.assertEqual((report["program"], report["serial"], report["version"], report["entry"]),
                          ("SLUS_201.74", "SLUS-20174", "1.00", 0x100008))
         self.assertIn("/DATA/A.TRK", image.files)
+
+    def test_the_place_of_the_boot_file_does_not_matter(self):
+        self.path.write_bytes(plain(gap=3000))
+        image, _, report = disc.inspect(self.path)
+        self.addCleanup(image.file.close)
+        self.assertEqual(report["serial"], "SLUS-20174")
 
     def test_renamed_boot_file_is_the_same_game(self):
         self.path.write_bytes(plain(b"PBPX_952.01"))

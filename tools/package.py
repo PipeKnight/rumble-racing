@@ -132,6 +132,18 @@ def windows(stage, app, output):
     if digest(stage / "extracted" / program.name) != digest(program):
         raise RuntimeError("The ZIP holds a different program")
     smoke(stage / "extracted" / program.name, stage)
+    sys.path.insert(0, str(ROOT / "tests"))
+    from test_disc import plain, raw
+    disc = stage / "made up.iso"
+    for data in (plain(), plain(gap=3000), plain(b"PBPX_952.01"), raw(plain(gap=3000), 2352, 2), raw(plain(), 2448, 1)):  # wherever SYSTEM.CNF lies
+        disc.write_bytes(data)
+        if subprocess.check_output([program, "--inspect-disc", "--disc", disc], text=True).strip() != "SLUS-20174":
+            raise RuntimeError("The Windows program did not recognise a made-up disc")
+    disc.write_bytes(plain(b"SLUS_207.21", gap=3000))
+    check = subprocess.run([program, "--inspect-disc", "--disc", disc], capture_output=True, text=True)
+    if not check.returncode or "SLUS_207.21;1, version 1.00. Expected" not in check.stderr:
+        raise RuntimeError(f"The Windows program did not say which disc it found: {check}")
+    print(f"{program.name}: recognises the game wherever SYSTEM.CNF lies, and names another disc", flush=True)
     return [program, bundle]
 
 

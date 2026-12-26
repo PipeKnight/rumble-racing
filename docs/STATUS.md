@@ -2,6 +2,19 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-26 · Release 0.1.1
+
+Published from commit 9f6a96c (workflow run 51886457954). The files of that run were checked first:
+
+- The six checksums match and the provenance names the commit. Icons and launcher profile are those of the source; the tarball holds the same files as the AppImage.
+- Fresh setup from the AppImage with a disc image, without a usable graphics card: it finishes, says that the card was not prepared, and the game starts with every launcher setting.
+  So the graphics card step has run on a card only before the release build, not from the finished package. A cut image and another game's disc are refused.
+- Update over a setup of the released 0.1.0: the former build is removed; memory card, `keys.ini` and quick save are byte for byte the same. F8 loads the quick save of 0.1.0. The game
+  finds the cup save and shows the EA Rookie Cup open, as it was after Rookie Cup 2 in 0.1.0.
+- Both setups drew the memory card question on an NVIDIA card in a window on a virtual screen. Quitting from the F1 menu and closing the window each end the game within a second,
+  with code 0, and the card stays the same.
+- The Windows and macOS files were not set up with a disc, not even under Wine this time.
+
 ## 2026-12-26 · What version 0.1.1 changes for players
 
 Since 0.1.0: the graphics card is prepared during the setup, slow uploads are noticed earlier, and the three fixes for sound driver, clock without sound and full screen. The entries below name

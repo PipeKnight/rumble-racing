@@ -11,12 +11,13 @@ Nothing here is met until STATUS.md names the run that showed it.
 | Stunt landed and boost gained; tornado used in a pack | seen; the game has no rocket (docs/GAME.md) |
 | Music, engine, speech and effects audible and in step | open; chip output recorded, not listened to |
 | Championship progress saved and reloaded in a new process | seen: Rookie Cups 1 and 2 finished and saved, and Rookie Cup 2 open after a new start (`cup-reload`); a new card is formatted by the game (`fmt4`) |
+| Update from 0.1.0 to 0.1.1 | seen on Linux with the released files: memory card, keys and quick save unchanged, both saves of 0.1.0 load; Windows and macOS open |
 | Two players: separate control, boost and finishing order | seen with a test driver: own cars, own controllers, first and fourth (`two-ev2`); real controllers open |
 | Classic pad; optional analog triggers, if the game reads pressure | open |
 | Window, 1x and 2x, 16:9 request, ultrawide bars | 1920x1080 seen on a virtual screen, 4:3 with side bars; the rest open |
 | 40 FPS or more on UHD 770 at 1x | open; on two slow cores with a fast graphics card 1x averages 134 at a race start, 1 % low 99 |
 | Windows, Linux and macOS packages | all three built on GitHub; set up from a disc image on Linux and, without the EXE itself, under Wine; one player's report on a real Windows PC with an AMD card, set up through RecompLauncher; macOS with a disc open |
-| RecompLauncher 5 of 6 | open; submitted on 2026-12-25 with 0.1.0, the score on the launcher's card has not been seen |
+| RecompLauncher 5 of 6 | open; submitted on 2026-12-25 with 0.1.0; for both versions the score on the launcher's card has not been seen |
 
 Known trouble spots in the public ports, to be compared here: slowdown in busy
 scenes, `RSQRT.S` and object shadows, name-entry panel, clipping, audio driver

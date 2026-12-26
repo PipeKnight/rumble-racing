@@ -15,7 +15,7 @@ Apart from that report, everything was tested with programs that press the butto
 | | |
 | --- | --- |
 | Seen working | Rookie Cup 1 to the gold trophy (True Grits, Flip Out, Car Go), saved and still there after a restart, Rookie Cup 2 with the track So Refined, races on Passing Through and Sun Burn (Pro Cup 1, opened by password), about a minute on each of the other nine tracks, a new memory card, a race for two players in split screen, a Stunt Challenge, a saved track record |
-| Setup | From the Linux package with a real disc image, and a start with each setting for RecompLauncher |
+| Setup | From the finished Linux package with a real disc image, also over a setup of 0.1.0 with its saves, and a start with each setting for RecompLauncher |
 | Not tested by hand | Screen, sound and films, real controllers |
 | Not tested with a disc | A Mac: the packages were only built there, and tested with a made-up program. On a real Windows PC one player has reported version 0.1.0 as playing well, for about five minutes; my own test there was under Wine and went as far as the first screens |
 | Not played | Cups for two players, Showdown, the Pro and Elite cups to the end |

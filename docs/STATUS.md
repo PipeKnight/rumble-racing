@@ -2,6 +2,15 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-26 · Three shared fixes: sound driver, clock without sound, full screen without a window manager
+
+- `sound-driver`: the game also starts when the sound driver that SDL picks can't be used.
+- `silent-clock`: without a sound device the game keeps its normal speed by the clock. With sound nothing changes.
+- `fullscreen-guard`: on X11 without a window manager, full screen covers the whole display instead of cutting the picture off.
+
+Checked on Linux: the test of each fix passes, full screen also with a window manager. 900 frames of the race on Sun Burn on an NVIDIA card give the same pictures as the build
+before the fixes, 30 of 30 at 1x and at 2x. Not tried: these faults on a player's computer, Windows and macOS.
+
 ## 2026-12-25 · One rule for the runtime files in a package
 
 `wanted()` in `tools/package.py`, taken from the Enthusia project, says which files of the patched runtime go into a package. The packer and the check of the finished

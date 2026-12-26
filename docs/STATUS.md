@@ -2,6 +2,25 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-26 · Slow uploads noticed earlier
+
+The new form of [host-uploads.patch](../patches/host-uploads.patch) from Battle Gear 3 and Racing Battle adds up the time that uploads lose, so it also notices many small slow ones, as in
+menus. The form in 0.1.0 looked only at large ones. After the change the textures that the game sends more than once go through ordinary memory as well. On an NVIDIA card under Linux, against the
+form before; Sun Burn and So Refined are races, the last two rows compare the new form with itself:
+
+| Scene | What was done | Changed over | Same pictures |
+| --- | --- | --- | --- |
+| Sun Burn, 1x | nothing | no | 30 of 30 |
+| Sun Burn, 2x | nothing: **the real fault came up by itself**, 2 uploads in a row lost 1.07 s | yes | 30 of 30 |
+| Sun Burn, 1x | uploads slowed on purpose from the 200th on | yes | 30 of 30 |
+| So Refined, 1x | ordinary memory from the start | from the start | 30 of 30 |
+| Power-on into the menus, 1x | ordinary memory from the start | from the start | 50 of 50 |
+| Power-on into the menus, 1x | textures slowed on purpose | no, too few of them | 50 of 50 |
+
+- This game sends hardly any such textures: three of 1 KB each from power-on into the menus, none in the two races. So a changeover caused by textures alone could not be tried here.
+- The speed of a race after a real changeover has not been measured in this game.
+- `ps2uploadtest` and the check of the finished Linux package pass.
+
 ## 2026-12-26 · Three shared fixes: sound driver, clock without sound, full screen without a window manager
 
 - `sound-driver`: the game also starts when the sound driver that SDL picks can't be used.

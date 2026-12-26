@@ -105,3 +105,6 @@ sound-driver.patch
 silent-clock.patch
 fullscreen-guard.patch
 host-uploads.patch
+setup-pixels.patch
+draw-shortcuts.patch
+strip-blocks.patch

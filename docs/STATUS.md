@@ -2,6 +2,24 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-26 · Triangle strips in blocks
+
+For 0.1.2: `strip-blocks.patch`, with `setup-pixels.patch` and `draw-shortcuts.patch`. The drawing thread sets up the triangles of short strips eight at a time instead of one after the other.
+Checked on Linux with an NVIDIA card, against the runner without the three patches and with the blocks turned off (`PS2_STRIP_BLOCKS=0`):
+
+- The race start on So Refined and a race on Sun Burn, 30 pictures each at 1x and at 2x: all 120 the same, and the same number of emulated cycles.
+- `ps2drawsetuptest` passes. `ps2striporder`, strips that read a picture just drawn, passes at 1x to 4x (software Vulkan driver). An earlier form of the patch got those wrong above 1x.
+
+Processor cycles for each cycle of the emulation thread, race start on So Refined, two cores, busy machine, middle of four runs without and four with the blocks:
+
+| | 1x without | 1x with | 2x without | 2x with |
+| --- | --- | --- | --- | --- |
+| Drawing thread | 0.69 | 0.57 (-18 %) | 0.98 | 0.74 (-25 %) |
+| All threads but the one that sends to the card | 2.80 | 2.68 (-4 %) | 3.27 | 3.03 (-7 %) |
+
+The sending thread is left out because it mostly waits, and that varies a lot. This shows less work for the processor; pictures a second were not measured, for that the machine was too busy.
+Other tracks, 3x and 4x with the game, and other graphics cards were not compared.
+
 ## 2026-12-26 · The parts of the setup end with it
 
 For 0.1.2: `tools/together.py` from my WRC 3 project ties the compiler, the preparation of the vector programs and the graphics card step to the setup. Before, a program that ended only

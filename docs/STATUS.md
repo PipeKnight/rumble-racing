@@ -2,6 +2,15 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-26 · Memory card written in parts
+
+For 0.1.3: the newer form of `ps2-native-recomp-z-card-write.patch`, from WRC: Rally Evolved, as Initial D: Special Stage carries it. The game's thread copies only the changed parts of the card.
+
+- A new card formatted and saved from power-on over 5,700 frames, with the runner of 0.1.2 and the new one: both cards are the same byte for byte, the card check finds no fault, and all 95
+  pictures are the same. The new card's save is found after a restart.
+- How long the hitch was in this game has not been measured. Killing the game in the middle of a save was tried in the sister project only, where the save is then damaged with the old and
+  the new form, and the older card lies in `card.backups`.
+
 ## 2026-12-26 · A second player's report
 
 A player says that 0.1.0 "works great" on Windows 11 with a Ryzen 5 5600 and a GeForce RTX 4060. It is the second report from a real Windows PC, after the one with an AMD card. There is

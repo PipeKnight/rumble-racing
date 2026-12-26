@@ -62,6 +62,7 @@ The packages for all three systems are built and checked on GitHub's machines wi
 ### Known limits
 
 - **A real SteamOS, its Gaming Mode and Radeon cards under Linux are untested.** If it does not work for you there, please send me the newest file from the `logs` folder.
+- **Folder names on Linux:** the setup stops if the path of the game's data folder contains an apostrophe, round brackets or `&`, as in "Games (SD card)". On systems without build tools, such as SteamOS, square brackets, a colon or a comma stop it too. Please choose a data folder without these characters. I will fix this in the next version.
 - Not tested by hand: the picture on a real screen, sound and films, real controllers.
 - Not tested with a disc: this version on a real Windows PC, and any version on a Mac. I ran the Windows program of 0.1.1 under Wine: it accepts my disc image and refuses others.
 - The changes of this version and of 0.1.1 were tested on Linux only. Whether the quicker first start of 0.1.1 also works with other systems and cards is not tested.

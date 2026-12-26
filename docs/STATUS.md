@@ -2,6 +2,22 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-26 · Release 0.1.2
+
+Published from commit 47e8e9c (workflow run 51934966635). The files of that run were checked first:
+
+- The six checksums match and the provenance names the commit. The Linux package differs from the one I had built from this commit only in the version's label.
+- The Windows EXE itself, under Wine with .NET: accepts the disc image, also with the boot file's other name; refuses another game's disc and a file that is no disc, and says why. The setup
+  could not run there, because Wine has no real PowerShell.
+- Update over a setup of the released 0.1.1: the former build is removed; memory card, `keys.ini`, quick saves and recordings are byte for byte the same. F8 loads the quick save made with
+  0.1.0. The game finds its save, shows the cups as before, and starts with every launcher setting.
+- Two starts in a window on an NVIDIA card, on a virtual screen, up to the memory card question. Quitting from the F1 menu and closing the window each end the game within a second, with
+  code 0.
+- The setup with only SteamOS's programs in reach was run before the release build and not repeated.
+- Found in this trial: the setup stops in a folder named "it's", "Games (SD card)" or "A & B". 0.1.1 has the same fault. The release text names it.
+- A start with an empty driver cache shows a black window for about 20 seconds. The next start does not, if the driver could keep the shaders: with a cache folder of its own it needed 0.06
+  seconds for each of the four sets. On the test server the common cache was full, and the wait came back.
+
 ## 2026-12-26 · The disc check of the Windows EXE
 
 The EXE looks at the disc before it unpacks anything. Up to 0.1.1 it searched only the first 1,024 sectors for the game's serial. That is enough for this game, whose `SYSTEM.CNF` lies at sector

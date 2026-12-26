@@ -89,6 +89,29 @@ class Player(unittest.TestCase):
                     desktop.warm_card(Path(temp), command, "clang++")
                 self.assertIn("was not prepared", out.getvalue())
 
+    def test_little_memory_means_fewer_compile_jobs(self):
+        import desktop
+        real = desktop.available_memory, desktop.os.cpu_count
+        try:
+            desktop.os.cpu_count = lambda: 16
+            for free, jobs in ((None, 6), (12 << 30, 6), (2 << 30, 4), (100 << 20, 1)):
+                desktop.available_memory = lambda: free
+                self.assertEqual(desktop.compile_jobs(), jobs)
+        finally:
+            desktop.available_memory, desktop.os.cpu_count = real
+
+    def test_a_failed_setup_leaves_a_log(self):
+        import desktop
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "logs/setup.log"
+            with contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(RuntimeError):
+                with desktop.Log(path):
+                    print("a step")
+                    raise RuntimeError("a reason")
+            text = path.read_text(encoding="utf-8")
+            self.assertTrue("a step" in text and "Error: a reason" in text and str(path) in out.getvalue(), text)
+            self.assertNotIn(str(Path.home()), text)
+
     def test_no_part_of_the_setup_outlives_it(self):
         part = "import subprocess,sys,time;subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);print('up',flush=True);time.sleep(60)"
         setup = f"import sys;sys.path.insert(0,{str(ROOT / 'tools')!r});import together;together.run([sys.executable,'-c',{part!r}])"

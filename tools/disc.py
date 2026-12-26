@@ -35,7 +35,8 @@ def layout(path):
                 offset = {1: 16, 2: 24}.get(head[15])
                 if offset and head[offset:].startswith(PVD):
                     return stride, offset
-    raise ValueError(f"{path.name}: unknown sector layout or no ISO 9660 volume")
+    raise ValueError(f"{path.name} is not a disc image that can be read here. Use .iso, or .bin or .mdf with raw CD sectors; other forms, such as .chd or .cso, "
+                     "have to be converted to .iso first")
 
 
 def convert(source, target):

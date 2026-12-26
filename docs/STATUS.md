@@ -2,6 +2,27 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-26 · Linux without build tools
+
+For 0.1.2: `tools/linux_tools.py` with its package list and test, unchanged from Initial D: Special Stage. On a Linux system without Clang, CMake, Ninja, `ar` or the SDL2 development files, such as
+SteamOS, the setup fetches a locked set of packages, checks each against its SHA-256 and keeps it in the data folder. It also writes a setup log, uses fewer compile jobs when little memory is
+free, explains a wrong disc image, and on Linux shows errors in a window when it was started from the desktop.
+
+Tried on a Linux server with only the programs of a published SteamOS package list in reach. The packages came from a copy, and every way to the internet was blocked:
+
+- 0.1.1 stops there at once: "Clang (clang++) is missing".
+- The whole setup now runs through: 754 s with two compile jobs on a busy machine, 33 vector programs ready, no header of the test computer used, nothing left in the home folder. The tools
+  take 1.5 GB. All programs of the setup together used at most 590 MB of memory, one compiler 330 MB.
+- Started without options, with a stand-in for the KDE file dialog: a wrong file is refused with a message in a dialog. With the right one the game starts in a window on an NVIDIA card
+  and shows the memory card question. It takes SDL2, the Vulkan loader and the graphics driver from the system. Closing the window ends it with code 0.
+- Without an SDL2 of the system the game takes the one of the set: 1,500 frames to their end, and a second start closed by its window, both with code 0.
+- The same package on the normal server, also without internet: the setup fetches nothing and finishes.
+- Both builds draw the same 30 pictures over 5,400 frames from power-on into the menus (software renderer).
+
+In the made-up home folder of this test the NVIDIA driver kept no shaders, so every start showed a black window for about 20 seconds. In a normal home folder it keeps them.
+
+Not tried: a real SteamOS, its Gaming Mode, a Radeon card, a read-only system, and in this project the download itself.
+
 ## 2026-12-26 · Triangle strips in blocks
 
 For 0.1.2: `strip-blocks.patch`, with `setup-pixels.patch` and `draw-shortcuts.patch`. The drawing thread sets up the triangles of short strips eight at a time instead of one after the other.

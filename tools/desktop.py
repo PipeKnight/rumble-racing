@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import shutil
 import subprocess
@@ -19,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # an isolated Python d
 import backend
 from build import EXE, ROOT
 import disc as discs
+import linux_tools
 import together
 
 TITLE = "Rumble Racing"
@@ -69,6 +71,63 @@ def locked(folder):
             import fcntl
             fcntl.flock(handle, fcntl.LOCK_EX)
         yield
+
+
+class Log:
+    """What the setup prints also goes to a file: a launcher may show only that it failed."""
+    def __init__(self, path):
+        self.path, self.screen = path, sys.stdout
+
+    def __enter__(self):
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.file = self.path.open("w", encoding="utf-8", errors="replace")
+        self.file.write(f"{TITLE} {version()}, setup, {time.strftime('%Y-%m-%d %H:%M:%S')}\n{system()}\n")
+        sys.stdout = self
+        return self
+
+    def write(self, text):
+        self.file.write(text)
+        self.file.flush()
+        return self.screen.write(text)
+
+    def flush(self):
+        self.screen.flush()
+
+    def __exit__(self, kind, error, trace):
+        sys.stdout = self.screen
+        if error:
+            self.file.write(f"Error: {error}\n")
+        self.file.close()
+        if error:
+            print(f"Setup log: {self.path}", flush=True)
+
+
+def version():
+    file = ROOT / "VERSION"
+    return file.read_text().strip() if file.is_file() else "source"
+
+
+def system():
+    """The system, processor count and memory, for the setup log. Nothing that names the player."""
+    try:
+        name = re.search(r'^PRETTY_NAME="?([^"\n]*)', Path("/etc/os-release").read_text(), re.M)[1]
+    except (OSError, TypeError):
+        name = platform.platform()
+    free = available_memory()
+    return f"{name}, {platform.machine()}, {os.cpu_count()} processors" + (f", {free >> 20} MB of memory free" if free else "")
+
+
+def available_memory():
+    try:
+        return int(re.search(r"^MemAvailable:\s*(\d+) kB", Path("/proc/meminfo").read_text(), re.M)[1]) << 10
+    except (OSError, TypeError):
+        return None
+
+
+def compile_jobs():
+    """Six at most. The largest compiler process seen took 350 MB, so each gets 512 MB of the free memory."""
+    free = available_memory()
+    return max(1, min(6, os.cpu_count() or 1, free // (512 << 20) if free else 6))
 
 
 def installed(slot):
@@ -148,41 +207,53 @@ def digest_of(report):
     return hashlib.sha256(json.dumps(report, sort_keys=True).encode()).hexdigest()[:12]
 
 
-def setup(args):
+def slot_for(base, elf):
+    """The folder of the build that belongs to this game, this version and this compiler; None without a compiler."""
     compiler = shutil.which(os.environ.get("CXX", "clang++"))
     if not compiler:
-        raise RuntimeError("Clang (clang++) is missing; the README names the tools each system needs")
+        return None, None
+    key = hashlib.sha256(elf)
+    key.update(backend.revision().encode())
+    key.update(subprocess.check_output([compiler, "--version"]))
+    for name in ("build.py", "disc.py", "desktop.py", "linux_tools.py", "translate.py", "vu0.py", "entries.txt"):
+        key.update((ROOT / "tools" / name).read_bytes())
+    return base / key.hexdigest()[:20], compiler
+
+
+def setup(args):
     base = args.setup_dir
     try:
         source, elf, report = discs.inspect(args.disc)
         discs.known(report)
     except ValueError as error:
         raise WrongDisc(error)
-    key = hashlib.sha256(elf)
-    key.update(backend.revision().encode())
-    key.update(subprocess.check_output([compiler, "--version"]))
-    for name in ("build.py", "disc.py", "desktop.py", "translate.py", "vu0.py", "entries.txt"):
-        key.update((ROOT / "tools" / name).read_bytes())
-    slot = base / key.hexdigest()[:20]
+    if sys.platform == "linux":
+        linux_tools.use(base)
+    slot, compiler = slot_for(base, elf)
     program, serial = report["program"], report["serial"]
     info = {"program": program, "video": "--" + report["video"].lower()}
     image = args.disc
     if source.stride != 2048:  # raw CD sectors: kept once as a plain image, whatever the build
         image = base / f"{serial}-{digest_of(report)}.iso"
-    if installed(slot) and (image == args.disc or image.is_file()):
+    if slot and installed(slot) and (image == args.disc or image.is_file()):
         print("Using the verified build", flush=True)
         return slot, info, image, compiler
     if args.direct:
         raise RuntimeError("The game is not prepared yet, or its files changed; run --prepare")
-    progress(0.01, f"Reading {TITLE} {serial}")
+    if sys.platform == "linux":
+        linux_tools.provide(base, lambda part, text: progress(0.01 + 0.02 * part, text))
+        slot, compiler = slot_for(base, elf)
+    elif missing := [name for name, tool in (("Clang (clang++)", compiler), ("CMake", shutil.which("cmake")), ("Ninja", shutil.which("ninja"))) if not tool]:
+        raise RuntimeError(f"This system lacks {', '.join(missing)}. The setup needs them to compile the game; the README says how to install them")
+    progress(0.03, f"Reading {TITLE} {serial}")
     (slot / "game").mkdir(parents=True, exist_ok=True)
     (slot / "game" / program).write_bytes(elf)
     (slot / "game/disc.json").write_text(json.dumps(report, indent=2))
     if image != args.disc and not image.is_file():
-        progress(0.02, "Converting the disc image")
+        progress(0.03, "Converting the disc image")
         discs.convert(args.disc, image)
     (slot / "ready.json").unlink(missing_ok=True)
-    progress(0.03, "Translating the game")
+    progress(0.04, "Translating the game")
     with together.started([sys.executable, "-I", "-B", ROOT / "tools/build.py", "--work", slot, "--downloads", base / "downloads", "--jobs", str(args.jobs),
                            "--entries", ENTRIES, "--simd", args.cpu], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, encoding="utf-8", errors="replace") as build:
@@ -250,7 +321,7 @@ def main():
     mode.add_argument("--inspect-disc", action="store_true", help="only check the disc image")
     mode.add_argument("--prepare", action="store_true", help="set the game up without starting it")
     mode.add_argument("--direct", action="store_true", help="start a prepared game; never build")
-    p.add_argument("--jobs", type=int, default=max(1, min(6, os.cpu_count() or 1)))
+    p.add_argument("--jobs", type=int, default=compile_jobs(), help="compile jobs at the same time")
     p.add_argument("--cpu", choices=("auto", "avx2", "sse4.1", "sse2"), default="auto")
     p.add_argument("--api", choices=("auto", "vulkan", "dx12", "software"), default="auto")
     p.add_argument("--presentation", choices=("standard", "sdl"), default="standard")
@@ -276,7 +347,11 @@ def main():
     args.data_dir = args.data_dir.resolve()
     args.setup_dir = (args.setup_dir or args.data_dir / "cache/setup").resolve()
     with locked(args.setup_dir):
-        ready = setup(args)
+        if args.direct:
+            ready = setup(args)
+        else:
+            with Log(args.data_dir / "logs" / time.strftime("setup-%Y%m%d-%H%M%S.log")):
+                ready = setup(args)
         if not args.prepare:
             play(args, *ready)
 

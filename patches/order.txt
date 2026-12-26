@@ -109,3 +109,5 @@ setup-pixels.patch
 draw-shortcuts.patch
 strip-blocks.patch
 any-folder.patch
+pad-layout.patch
+pad-ports.patch

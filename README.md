@@ -44,6 +44,8 @@ quick saves and logs are kept in the data folder: `%LOCALAPPDATA%\RumbleRacingRe
 - In the game's Configuration 1 Cross accelerates, Square brakes, L1 and L2 use the power-ups, R2 with a direction does stunts in the air
   and Select puts the car back on the track.
 - A new memory card has to be formatted once: Game Options, Load and Save, Memory Card (PS2), then Yes. The questions about saving start on No.
+- A controller that the game does not know by its model joins when you press a button on it. **F1**, Change keys swaps wrong buttons.
+- Two players need a controller each, or one controller and the keyboard: F1, Change keys, Gamepad buttons, Controllers gives the controller to player 2 or swaps the players.
 - `--controls racing-triggers` puts accelerator and brake on the triggers. L2 and R2 are then Back with a bumper, which is awkward for
   stunts, so the classic layout is the default.
 - `--help` lists every option.
@@ -104,7 +106,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
     held power-ups and their timers, a changelog of faults with their causes.
   - [rumble-racing-pc-recomp](https://github.com/ChrisCoy/rumble-racing-pc-recomp) (no licence): the waypoint
     graph of the game's own drivers and the twelve kinds of power-up.
-- `any-folder` and `tools/linux_tools.py` with its package list and test come from Initial D: Special Stage; the list and the way to install it from WRC: Rally Evolved. The build tools
+- `any-folder`, `pad-layout` and `tools/linux_tools.py` with its package list and test come from Initial D: Special Stage; the list and the way to install it from WRC: Rally Evolved. The build tools
   themselves come from [conda-forge](https://conda-forge.org) and are installed with [micromamba](https://github.com/mamba-org/mamba). They are downloaded to the
   player's computer and are not part of this project's files; each package keeps its own licence.
 

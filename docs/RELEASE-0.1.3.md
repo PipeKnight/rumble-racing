@@ -4,3 +4,10 @@ Changes for players since 0.1.2:
 
 - Folder names: on Linux the setup now works in folders with round brackets, an apostrophe or `&` in their name, such as "Games (SD card)".
 - Saving to the memory card no longer costs a small hitch, which weak computers could show about a second after a save.
+- Controllers the game does not know by their model are no longer ignored, for example 8BitDo pads in D-input mode. Press a button on the pad and it joins with the usual layout; a message
+  says which player it is. Wrong buttons can be swapped under F1, Change keys.
+- Two players: a controller that was pulled out, or whose battery was empty, comes back to the same player. Before, the players could change places.
+- If the first controller is lost, the race pauses, as it does for the second one. You can go on with the keyboard at once.
+- New under F1, Change keys, Gamepad buttons: "Controllers" swaps the two players. With one controller it makes that one player 2, next to the keyboard as player 1.
+
+Not tested with real controllers.

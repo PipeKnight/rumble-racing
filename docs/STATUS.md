@@ -11,6 +11,31 @@ For 0.1.3: the newer form of `ps2-native-recomp-z-card-write.patch`, from WRC: R
 - How long the hitch was in this game has not been measured. Killing the game in the middle of a save was tried in the sister project only, where the save is then damaged with the old and
   the new form, and the older card lies in `card.backups`.
 
+## 2026-12-26 · Controllers that join late, get lost and come back
+
+For 0.1.3: `pad-layout.patch` from Initial D: Special Stage, for controllers without a known button layout, and the new `pad-ports.patch`. Tried in the real game with SDL's virtual controllers,
+which take the same way as real ones, on a graphics card.
+
+With the code of 0.1.2:
+
+- The second controller joins only when the game asks for it: works, both players reach the race and drive.
+- Controller 2 pulled out in a split-screen race: the game pauses ("No controller in controller port 2") and offers Continue when it is back.
+- Controller 1 pulled out: the race went on without a pause, because port 1 always counted as plugged in for the keyboard.
+- Both pulled out and controller 2 back first: the players had changed places.
+
+With `pad-ports.patch`:
+
+- Both come back to their own players in either order; seen by steering the two cars to different sides.
+- The two players swapped in the quick menu during the race: each controller then arrives in the other port.
+- Controller 1 pulled out: the race pauses with two players and with one. The port is empty for 30 frames, then it belongs to the keyboard and the game offers Continue. Half a second by the
+  clock was too short on a slow computer: at 13 frames a second the game saw 7 empty frames and did not react. It needs 10 to 14.
+- One player: goes on with a press that is not the controller's; the controller joins again later and steers.
+- Pulled out and back on the memory card question, in the opening film and while the menu loads: the game goes on and takes the presses after it.
+- `ps2padtest` passes in the classic, the trigger and the wheel layout (177, 179 and 22 checks).
+
+Open: real controllers, wireless ones above all; two of the same model without serial numbers, which cannot be told apart on Linux; and the messages on the picture, which
+these runs without a window do not show.
+
 ## 2026-12-26 · A second player's report
 
 A player says that 0.1.0 "works great" on Windows 11 with a Ryzen 5 5600 and a GeForce RTX 4060. It is the second report from a real Windows PC, after the one with an AMD card. There is
@@ -279,7 +304,7 @@ the second and goes no further (`two1`).
 `tools/perf.py --inputs tests/two-players-race.inputs` can time this race: the second player's input goes through a virtual controller. It follows the recording for about 15 seconds of the race
 and drifts apart after that. `--software` times drawing without a graphics card. No figures yet: they need an idle machine.
 
-Real controllers, two players in a cup, stunt mode or Showdown, and the speed of split screen are open.
+Real controllers, two players in a cup, stunt mode or Showdown, and the speed of split screen are open. Controllers that join late or get lost have their own entry above.
 
 ## 2026-12-25 · Release 0.1.0
 

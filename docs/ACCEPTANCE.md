@@ -18,7 +18,7 @@ Nothing here is met until STATUS.md names the run that showed it.
 | Classic pad; optional analog triggers, if the game reads pressure | open |
 | Window, 1x and 2x, 16:9 request, ultrawide bars | 1920x1080 seen on a virtual screen, 4:3 with side bars; the rest open |
 | 40 FPS or more on UHD 770 at 1x | open; on two slow cores with a fast graphics card 1x averages 134 at a race start, 1 % low 99 |
-| Windows, Linux and macOS packages | all three built on GitHub; set up from a disc image on Linux and, without the EXE itself, under Wine; one player's report on a real Windows PC with an AMD card, set up through RecompLauncher; macOS with a disc open |
+| Windows, Linux and macOS packages | all three built on GitHub; set up from a disc image on Linux and, without the EXE itself, under Wine; two players' reports on real Windows PCs, one with an AMD card, set up through RecompLauncher, one with a GeForce RTX 4060 (no log, no modes named); macOS with a disc open |
 | RecompLauncher 5 of 6 | open; submitted on 2026-12-25 with 0.1.0; for no version the score on the launcher's card has been seen |
 
 Known trouble spots in the public ports, to be compared here: slowdown in busy

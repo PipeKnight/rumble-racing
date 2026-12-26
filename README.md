@@ -4,21 +4,21 @@ An independent port of *Rumble Racing* (Electronic Arts, 2001) for PlayStation 2
 disc and runs it in a window. It works with the US disc `SLUS-20174`, version 1.00, only.
 
 Files are on the [Releases](https://github.com/PipeKnight/rumble-racing/releases) page; [0.1.2](docs/RELEASE-0.1.2.md) also sets the game up
-on Linux systems without build tools, such as SteamOS, and asks less of the processor. **I have not played the port by hand yet**; one
-player has reported on version 0.1.0. The table below says what was tested and how.
+on Linux systems without build tools, such as SteamOS, and asks less of the processor. **I have not played the port by hand yet**; two
+players have reported on version 0.1.0. The table below says what was tested and how.
 
 No game data is included. You need an image of your own disc: `.iso`, or `.bin` and `.mdf` with raw CD sectors.
 
 ## What works, and what nobody has tested
 
-Apart from that report, everything was tested with programs that press the buttons, on Linux and without a real screen.
+Apart from these reports, everything was tested with programs that press the buttons, on Linux and without a real screen.
 
 | | |
 | --- | --- |
 | Seen working | Rookie Cup 1 to the gold trophy (True Grits, Flip Out, Car Go), saved and still there after a restart, Rookie Cup 2 with the track So Refined, races on Passing Through and Sun Burn (Pro Cup 1, opened by password), about a minute on each of the other nine tracks, a new memory card, a race for two players in split screen, a Stunt Challenge, a saved track record |
 | Setup | From the finished Linux package with a real disc image, also over a setup of the version before with its saves, and a start with each setting for RecompLauncher. With only SteamOS's programs in reach |
 | Not tested by hand | Screen, sound and films, real controllers |
-| Not tested with a disc | A real SteamOS. A Mac: the packages were only built there, and tested with a made-up program. On a real Windows PC one player has reported version 0.1.0 as playing well, for about five minutes; my own test there was under Wine and went as far as the first screens |
+| Not tested with a disc | A real SteamOS. A Mac: the packages were only built there, and tested with a made-up program. On real Windows PCs two players have reported version 0.1.0 as playing well, one of them after about five minutes; my own test there was under Wine and went as far as the first screens |
 | Not played | Cups for two players, Showdown, the Pro and Elite cups to the end |
 
 [Status](docs/STATUS.md) names the evidence, [acceptance](docs/ACCEPTANCE.md) what is open, and [launcher features](docs/LAUNCHER.md) what

@@ -2,6 +2,11 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-26 · A second player's report
+
+A player says that 0.1.0 "works great" on Windows 11 with a Ryzen 5 5600 and a GeForce RTX 4060. It is the second report from a real Windows PC, after the one with an AMD card. There is
+no log with it and it names no mode, so it shows that the setup, the start and play work there, and nothing about single modes.
+
 ## 2026-12-26 · Release 0.1.2
 
 Published from commit 47e8e9c (workflow run 51934966635). The files of that run were checked first:

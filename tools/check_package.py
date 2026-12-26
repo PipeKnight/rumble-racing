@@ -36,6 +36,7 @@ def main():
     support = args.support.resolve()
     if not (support / "runtime.zip").is_file():
         raise SystemExit("The package has no runtime.zip")
+    subprocess.run([sys.executable, "-B", Path(__file__).with_name("check_artifacts.py"), support / "runtime.zip"], check=True)
     sys.path.insert(0, str(support / "tools"))
     import backend
     import desktop

@@ -2,6 +2,11 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-25 · One rule for the runtime files in a package
+
+`wanted()` in `tools/package.py`, taken from the Enthusia project, says which files of the patched runtime go into a package. The packer and the check of the finished
+package now share it, and packing stops when a file that is left out is included by one that goes in. The Linux package holds 255 runtime sources and nothing else.
+
 ## 2026-12-25 · One player's report on Windows with an AMD card
 
 Version 0.1.0, set up through RecompLauncher on a real Windows 11 PC, the first one known here. About five minutes at 3x through Direct3D 12, with a controller; the player rated it "Plays Great".

@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,6 +78,23 @@ class Player(unittest.TestCase):
             code = "import sys; sys.path.insert(0, 'tools'); import package; print(package.VERSION)"
             result = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, env=dict(os.environ, RELEASE_VERSION=wanted), capture_output=True, text=True)
             self.assertEqual(result.stdout.strip(), found)
+
+    def test_the_package_takes_sources_and_misses_no_include(self):
+        import package
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder)
+            (source / "runtime").mkdir()
+            (source / "tests").mkdir()
+            for name, content in (("CMakeLists.txt", ""), ("LICENSE", ""), ("README.md", ""), ("runtime/a.cpp", '#include "b.h"\n#include "far.h"\n'), ("runtime/b.h", ""),
+                                  ("runtime/NOTICE", ""), ("runtime/notes.txt", ""), ("tests/check.py", "")):
+                (source / name).write_text(content)
+            names = [f.relative_to(source).as_posix() for f in package.runtime_files(source)]
+            self.assertEqual(names, ["CMakeLists.txt", "LICENSE", "runtime/NOTICE", "runtime/a.cpp", "runtime/b.h"])
+            self.assertFalse(any(map(package.wanted, ("tests/check.py", "runtime/../a.cpp", "other/a.cpp", "a.cpp"))))
+            (source / "runtime/c.hpp").write_text('#include "table.tab"\n')
+            (source / "runtime/table.tab").write_text("")
+            with self.assertRaisesRegex(RuntimeError, "runtime/table.tab"):
+                package.runtime_files(source)
 
 
 if __name__ == "__main__":

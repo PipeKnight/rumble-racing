@@ -12,6 +12,12 @@ The EXE looks at the disc before it unpacks anything. Up to 0.1.1 it searched on
 - The new check, compiled from this source and run the same way: accepts the disc image and five made-up discs, one of them with 3,000 sectors in front of `SYSTEM.CNF`, which the EXE of 0.1.1
   refuses. The package build on Windows repeats this with the finished EXE.
 
+## 2026-12-26 · What version 0.1.2 changes for players
+
+Since 0.1.1: the setup on Linux systems without build tools, a setup log, the parts of the setup end with it, triangle strips in blocks, and the disc check
+of the Windows EXE. The entries below name the runs; the
+[release text](RELEASE-0.1.2.md) says what is not tested.
+
 ## 2026-12-26 · Linux without build tools
 
 For 0.1.2: `tools/linux_tools.py` with its package list and test, unchanged from Initial D: Special Stage. On a Linux system without Clang, CMake, Ninja, `ar` or the SDL2 development files, such as

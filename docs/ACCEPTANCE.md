@@ -12,6 +12,7 @@ Nothing here is met until STATUS.md names the run that showed it.
 | Music, engine, speech and effects audible and in step | open; chip output recorded, not listened to |
 | Championship progress saved and reloaded in a new process | seen: Rookie Cups 1 and 2 finished and saved, and Rookie Cup 2 open after a new start (`cup-reload`); a new card is formatted by the game (`fmt4`) |
 | Update from 0.1.0 to 0.1.1 | seen on Linux with the released files: memory card, keys and quick save unchanged, both saves of 0.1.0 load; Windows and macOS open |
+| Setup on Linux without build tools | seen with only SteamOS's programs in reach and the packages from a copy; a real SteamOS and a Radeon card open |
 | Two players: separate control, boost and finishing order | seen with a test driver: own cars, own controllers, first and fourth (`two-ev2`); real controllers open |
 | Classic pad; optional analog triggers, if the game reads pressure | open |
 | Window, 1x and 2x, 16:9 request, ultrawide bars | 1920x1080 seen on a virtual screen, 4:3 with side bars; the rest open |

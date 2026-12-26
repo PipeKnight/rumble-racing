@@ -276,6 +276,9 @@ the second and goes no further (`two1`).
   graphics card. The result table is the same, none of the 77 captures is empty and no untranslated code was met.
 - `patches/test-driver-pad2.patch` lets the test driver plug in and use the second controller. It does nothing in normal play.
 
+`tools/perf.py --inputs tests/two-players-race.inputs` can time this race: the second player's input goes through a virtual controller. It follows the recording for about 15 seconds of the race
+and drifts apart after that. `--software` times drawing without a graphics card. No figures yet: they need an idle machine.
+
 Real controllers, two players in a cup, stunt mode or Showdown, and the speed of split screen are open.
 
 ## 2026-12-25 · Release 0.1.0

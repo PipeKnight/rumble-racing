@@ -13,6 +13,9 @@ Without --window every finished picture is copied back from the card, which lowe
 project The Fast and the Furious). --window draws the way players get it, into a window on a virtual screen (needs Xvfb and
 xdotool). The window is shrunk to 64x48, because copying a picture to Xvfb costs time that a real screen does not. Method: the
 Battle Gear 3 project.
+
+A recorded race with five columns, such as tests/two-players-race.inputs, is one for two players. The second one's input goes through
+a virtual controller of SDL, like that of a real one. --software draws without a graphics card, as the player's setting of that name does.
 """
 import argparse
 import json
@@ -47,6 +50,23 @@ def presses(path, end):
     for bit, frame in held.items():
         options += ["--press", f"{frame}:{BUTTONS[bit]}:{end + 1 - frame}"]
     return options
+
+
+PAD = {0: "back", 3: "start", 4: "dpup", 5: "dpright", 6: "dpdown", 7: "dpleft", 10: "leftshoulder", 11: "rightshoulder", 12: "y", 13: "b", 14: "a", 15: "x"}
+
+
+def second_pad(path, first, end):
+    """The recorded second pad from the frame first on, as steps for the runner's virtual controllers (PS2_PAD_SCRIPT); None without one."""
+    rows = [tuple(map(int, line.split())) for line in path.read_text().splitlines()]
+    if any(len(r) < 5 for r in rows):
+        return None
+    rows = [(first, *[r for r in rows if r[0] <= first][-1][3:5])] + [(r[0], *r[3:5]) for r in rows if first < r[0] <= end]
+    steps = [f"{first} plug 0", f"{first} plug 1"]
+    for (frame, buttons, stick), after in zip(rows, [r[0] for r in rows[1:]] + [end + 1]):
+        steps += [f"{frame} button 1 {name} {after - frame}" for bit, name in PAD.items() if buttons >> bit & 1]
+        steps += [f"{frame} axis 1 {name} 32767 {after - frame}" for bit, name in ((8, "lefttrigger"), (9, "righttrigger")) if buttons >> bit & 1]
+        steps.append(f"{frame} axis 1 leftx {stick * 256 - 32640} {after - frame}")
+    return "\n".join(steps) + "\n"
 
 
 def measure(rows, skip=5):
@@ -104,10 +124,13 @@ def main():
     parser.add_argument("--scales", type=int, nargs="+", default=[1, 2])
     parser.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="a switch of the runner, to compare with and without it")
     parser.add_argument("--window", action="store_true", help="draw into a window of 64x48 on a virtual screen instead of copying every picture back")
+    parser.add_argument("--software", action="store_true", help="draw on the processor, at 1x only")
     parser.add_argument("--watch", action="store_true", help="note what the threads wait for when a frame takes 200 ms (tools/watch_stalls.py)")
     parser.add_argument("--watch-stop", metavar="NAME:MS", help="test of --watch: hold one thread once")
     parser.add_argument("--check-state", action="store_true", help="save a state at the end of the unmeasured runs")
     args = parser.parse_args()
+    if args.software and args.scales != [1]:
+        parser.error("--software draws at 1x only: add --scales 1")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit("perf: stopped from outside"))    # so that the runner and Xvfb end too
     screen, display = None, None
     if args.window:
@@ -133,6 +156,9 @@ def measure_all(args, display):
     vu.mkdir(exist_ok=True)
     end, allowed = args.first + args.frames, sorted(os.sched_getaffinity(0))
     inputs = presses(args.inputs, end)
+    script = second_pad(args.inputs, args.first, end)
+    if script:
+        (out / "second-pad.txt").write_text(script)
     skip = 30 if display else 5     # with a window also the time until it has its size
     print("method: " + ("window 64x48, direct" if display else "no window, picture copied back"), flush=True)
     results = {"method": "window" if display else "copied back", "allowed_cores": allowed, "load_before": os.getloadavg()}
@@ -148,11 +174,15 @@ def measure_all(args, display):
         env.update(PS2_EE_LIVE="0", PS2_NO_LOG_COPY="1", PS2_GPU_BACKEND="vulkan", PS2_VU_CXX=shutil.which("clang++-18") or "clang++",
                    PS2_VU_LIVE=str(vu), PS2_VU_LIVE_DRAIN="1", PS2_SCALE=str(scale), PS2_AUTO_SCALE="0", PS2_NO_LIMIT="1", PS2_NO_SDL_PICTURE="1",
                    PS2_FRAME_LOG="frames.txt", SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+        if script:
+            env["PS2_PAD_SCRIPT"] = str(out / "second-pad.txt")
+        if args.software:
+            env["PS2_GS"] = "cpu"
         env.update(e.split("=", 1) for e in args.env)
         if display:
             del env["PS2_NO_SDL_PICTURE"]
             env.update(SDL_VIDEODRIVER="x11", DISPLAY=display, PS2_WINDOW_SIZE="320x240")
-        if card:
+        if card and not args.software:
             env["PS2_GPU_PROFILE"] = f"{end - 95},{end - 5},{folder / 'card.txt'}"
         command = [runner, work / "game" / info["program"], "--disc", args.disc, "--ntsc", "--load-state", state, "--memcard", "card.ps2",
                    "--frames", str(end), "--window", "--game-dir", folder, "--quick-dir", folder, "--no-record",
@@ -184,9 +214,10 @@ def measure_all(args, display):
             raise RuntimeError(f"{name}: the window did not become 64x48")
         text = (folder / "run.log").read_text(errors="replace")
         misses = folder / "misses.txt"
-        if f"stopped after {end} frames" not in text or "WebGPU unavailable" in text or misses.exists() and misses.stat().st_size or \
-                display and "presenting through WebGPU" not in text:
-            raise RuntimeError(f"Incomplete run or no GPU: {folder / 'run.log'}")
+        no_card = not args.software and ("WebGPU unavailable" in text or display and "presenting through WebGPU" not in text)
+        if f"stopped after {end} frames" not in text or no_card or misses.exists() and misses.stat().st_size or \
+                script and text.count(" in port ") < 2 or "is not a step" in text:
+            raise RuntimeError(f"Incomplete run, no GPU or no second controller: {folder / 'run.log'}")
         return [line.split() for line in (folder / "frames.txt").read_text().splitlines()[1:]]
 
     known = lambda: {p.name for p in vu.iterdir()}
@@ -195,6 +226,8 @@ def measure_all(args, display):
             before = known()
             rows = run(f"prepare-{scale}x-{attempt}", scale, allowed, args.check_state, card=True)
             if known() == before and not sum(int(r[6]) for r in rows[skip:]):
+                if args.software:
+                    break
                 folder = out / f"prepare-{scale}x-{attempt}"
                 results[f"card-{scale}x"] = card_time(folder / "card.txt")
                 clocks = [int(c) for c in (folder / "clock.txt").read_text().split() if c.isdigit()] if (folder / "clock.txt").exists() else []

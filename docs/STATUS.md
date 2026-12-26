@@ -2,6 +2,18 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-26 · Setup in folders with unusual names
+
+For 0.1.3: the correction for the fault named in 0.1.2's release text. The Linux package built from commit a50c700 was set up twice, into the folders "Rumble Racing: it's (SD) & [2], no 1" and
+"Rumble Racing: it's (SD) & [2], #1", with every way to the internet blocked:
+
+- With the computer's own build tools: runs through in 638 s, 33 vector programs ready.
+- With only the programs of a published SteamOS package list in reach and the packages from a copy: runs through in 664 s. The set of build tools went to the home folder instead of the data folder.
+- Each game then starts in a window up to the memory card question, and closing the window ends it with code 0.
+- The usual check of the same package passes, with the controller tests in all three layouts.
+
+Not tried: the Windows setup in such a folder.
+
 ## 2026-12-26 · Memory card written in parts
 
 For 0.1.3: the newer form of `ps2-native-recomp-z-card-write.patch`, from WRC: Rally Evolved, as Initial D: Special Stage carries it. The game's thread copies only the changed parts of the card.

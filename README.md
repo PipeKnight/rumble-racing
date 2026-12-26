@@ -1,5 +1,19 @@
 # Rumble Racing Recomp
 
+## Building with ps2nr
+
+This checkout uses [PipeKnight/ps2nr](https://github.com/PipeKnight/ps2nr)
+at `b724a26b3ac9a54830e10246eeb8b5e3e5a48a86`. Clone it beside this repository or set
+`PIPEKNIGHT_PS2_SOURCE` to the checkout. Setup exports the game profile and verifies its
+SHA-256 offline. `patches/` records the original changes; the ps2nr profile replaces
+that patch series. The migration is still undergoing gameplay and platform checks.
+The release information below describes the earlier public builds.
+The Packages workflow builds on relevant pushes to `main`. To prepare a release,
+run it on `main` with the version in `tools/package.py`. Select **publish** only
+to create the GitHub Release after verification. Credit to PipeKnight, Samir Nuri and exoteric33
+for the MIT runtime and adaptations (see `LICENSE` and `patches/LICENSE`).
+
+
 An independent port of *Rumble Racing* (Electronic Arts, 2001) for PlayStation 2. It compiles the game on your computer from your own
 disc and runs it in a window. It works with the US disc `SLUS-20174`, version 1.00, only.
 
@@ -45,7 +59,7 @@ quick saves and logs are kept in the data folder: `%LOCALAPPDATA%\RumbleRacingRe
   and Select puts the car back on the track.
 - A new memory card has to be formatted once: Game Options, Load and Save, Memory Card (PS2), then Yes. The questions about saving start on No.
 - A controller that the game does not know by its model joins when you press a button on it. **F1**, Change keys swaps wrong buttons.
-- Two players need a controller each, or one controller and the keyboard: F1, Change keys, Gamepad buttons, Controllers gives the controller to player 2 or swaps the players.
+- Two players need a controller each, or one controller and the keyboard: F1, Change keys, Controllers gives the controller to player 2 or swaps the players.
 - `--controls racing-triggers` puts accelerator and brake on the triggers. L2 and R2 are then Back with a bumper, which is awkward for
   stunts, so the classic layout is the default.
 - `--help` lists every option.
@@ -94,8 +108,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   the Racing Battle project.
 - The app icon is cut from the official cover of the game. That artwork belongs to its owners and is not covered by this repository's licence;
   see [packaging/ICON.md](packaging/ICON.md).
-- [ps2-native-recomp](https://github.com/exoteric33/ps2-native-recomp) at the
-  revision in `tools/backend.py`, with the shared patch stack in `patches/`.
+- [ps2nr](https://github.com/PipeKnight/ps2nr) adapts ps2-native-recomp by exoteric33 and the shared patches in `patches/`.
   It builds on [ps2-web-recomp](https://github.com/snuri00/ps2-web-recomp) (MIT).
 - Entry scanner scripts from [gt4-staticrecomp](https://github.com/AlexWooz/gt4-staticrecomp)
   (MIT), fetched at a pinned revision.

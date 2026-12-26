@@ -79,7 +79,7 @@ def main():
         cache.unlink()  # left by a failed compiler check
     cxx = os.environ.get("CXX", "clang++")
     configure = ["cmake", "-S", source, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
-                 f"-DCMAKE_CXX_COMPILER={cxx}", f"-DCMAKE_CXX_FLAGS={simd_flags(cxx, args.simd)}", "-DCMAKE_REQUIRE_FIND_PACKAGE_SDL2=ON"]
+                 f"-DCMAKE_CXX_COMPILER={cxx}", f"-DCMAKE_CXX_FLAGS={simd_flags(cxx, args.simd)}", "-DPS2_REQUIRE_SDL2=ON"]
     make = ["cmake", "--build", build, "-j", args.jobs, "--target"]
     if not (build / "build.ninja").is_file():
         run(*configure, "-DPS2_GENERATED=")

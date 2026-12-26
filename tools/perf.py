@@ -102,6 +102,7 @@ def main():
     parser.add_argument("--frames", type=int, default=1200)
     parser.add_argument("--cores", type=int, nargs="+", default=[0, 2], help="how many of the allowed cores; 0: all")
     parser.add_argument("--scales", type=int, nargs="+", default=[1, 2])
+    parser.add_argument("--env", action="append", default=[], metavar="NAME=VALUE", help="a switch of the runner, to compare with and without it")
     parser.add_argument("--window", action="store_true", help="draw into a window of 64x48 on a virtual screen instead of copying every picture back")
     parser.add_argument("--watch", action="store_true", help="note what the threads wait for when a frame takes 200 ms (tools/watch_stalls.py)")
     parser.add_argument("--watch-stop", metavar="NAME:MS", help="test of --watch: hold one thread once")
@@ -147,6 +148,7 @@ def measure_all(args, display):
         env.update(PS2_EE_LIVE="0", PS2_NO_LOG_COPY="1", PS2_GPU_BACKEND="vulkan", PS2_VU_CXX=shutil.which("clang++-18") or "clang++",
                    PS2_VU_LIVE=str(vu), PS2_VU_LIVE_DRAIN="1", PS2_SCALE=str(scale), PS2_AUTO_SCALE="0", PS2_NO_LIMIT="1", PS2_NO_SDL_PICTURE="1",
                    PS2_FRAME_LOG="frames.txt", SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy")
+        env.update(e.split("=", 1) for e in args.env)
         if display:
             del env["PS2_NO_SDL_PICTURE"]
             env.update(SDL_VIDEODRIVER="x11", DISPLAY=display, PS2_WINDOW_SIZE="320x240")

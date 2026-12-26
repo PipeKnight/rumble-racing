@@ -1,4 +1,5 @@
 """Checks of the player setup and the package inputs. No game data. From the Racing Battle project."""
+import contextlib
 import zipfile
 import os
 import io
@@ -78,6 +79,14 @@ class Player(unittest.TestCase):
             code = "import sys; sys.path.insert(0, 'tools'); import package; print(package.VERSION)"
             result = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, env=dict(os.environ, RELEASE_VERSION=wanted), capture_output=True, text=True)
             self.assertEqual(result.stdout.strip(), found)
+
+    def test_a_card_that_cannot_be_prepared_does_not_stop_the_setup(self):
+        import desktop
+        with tempfile.TemporaryDirectory() as temp:
+            for command in ([str(Path(temp) / "missing")], [sys.executable, "-c", "raise SystemExit(3)"], [sys.executable, "-c", "print('no card')"]):
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    desktop.warm_card(Path(temp), command, "clang++")
+                self.assertIn("was not prepared", out.getvalue())
 
     def test_the_package_takes_sources_and_misses_no_include(self):
         import package

@@ -2,6 +2,20 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-26 · The setup prepares the graphics card
+
+At the very first start the graphics driver compiles the game's shaders for four resolutions, behind a black window. The setup now does this at its end (`warm_card()` in `tools/desktop.py`, from
+Kaido Battle 2): it runs two pictures without a window, and the driver keeps the shaders. NVIDIA card under Linux, busy machine, each pair with an empty shader cache, the whole program from
+its start to the second picture:
+
+| First start | Run 1 | Run 2 |
+| --- | --- | --- |
+| without the step | 25.9 s | 19.7 s |
+| after the step, which took 17.3 and 22.4 s | 2.7 s | 3.3 s |
+
+Without a usable graphics card the setup says so and still finishes; a whole setup was run that way. Other systems and cards were not tried. The wait comes back when the driver is updated
+or its cache is emptied.
+
 ## 2026-12-26 · Slow uploads noticed earlier
 
 The new form of [host-uploads.patch](../patches/host-uploads.patch) from Battle Gear 3 and Racing Battle adds up the time that uploads lose, so it also notices many small slow ones, as in

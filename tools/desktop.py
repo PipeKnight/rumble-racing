@@ -122,6 +122,23 @@ def warm(slot, command, compiler):
     print(f"{programs} vector programs ready", flush=True)
 
 
+def warm_card(slot, command, compiler, api="auto"):
+    """Let the graphics driver compile the game's shaders now. Otherwise it does so at the first start, behind a black window. The driver keeps them
+    for later starts, if it has a cache; NVIDIA's on Linux keeps them apart by DISPLAY, so the environment stays as it is. Never a reason to fail."""
+    progress(0.99, "Preparing the graphics card")
+    env = environment(slot, compiler, api)
+    env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", PS2_NO_SDL_PICTURE="1")  # no window, but the card draws
+    log = slot / "warm-card.log"
+    try:
+        with tempfile.TemporaryDirectory(dir=slot, ignore_cleanup_errors=True) as temp, log.open("wb") as stream:
+            subprocess.run([*command, "--game-dir", temp, "--quick-dir", temp, "--no-record", "--misses", Path(temp) / "misses.txt", "--window",
+                            "--frames", "2"], env=env, stdout=stream, stderr=subprocess.STDOUT, check=True, timeout=180)
+        ready = " on " in "".join(re.findall(r"^\[gpu\] .*", log.read_text(errors="replace"), re.M))
+    except (OSError, subprocess.SubprocessError):
+        ready = False
+    print("Graphics card ready" if ready else f"The graphics card was not prepared, so the first start can take longer; see {log}", flush=True)
+
+
 def runner_command(slot, info, image):
     return [str(slot / RUNNER), str(slot / "game" / info["program"]), "--disc", str(image), info["video"]]
 
@@ -182,6 +199,8 @@ def setup(args):
     if (slot / "vu").exists():
         shutil.rmtree(slot / "vu")  # may hold a half-written library from an interrupted setup
     warm(slot, runner_command(slot, info, image), compiler)
+    if args.api != "software":
+        warm_card(slot, runner_command(slot, info, image), compiler, args.api)
     files = [slot / RUNNER, slot / "game" / program, *(slot / "build").glob("*.dll"), *(slot / "vu").glob("*" + LIB)]
     part = slot / "ready.part"
     part.write_text(json.dumps({f.relative_to(slot).as_posix(): digest(f) for f in files}, indent=2))

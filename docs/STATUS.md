@@ -2,6 +2,11 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-26 · What version 0.1.1 changes for players
+
+Since 0.1.0: the graphics card is prepared during the setup, slow uploads are noticed earlier, and the three fixes for sound driver, clock without sound and full screen. The entries below name
+the runs. Everything else since 0.1.0 is test tools, inputs and notes; the [release text](RELEASE-0.1.1.md) says what is not tested.
+
 ## 2026-12-26 · The setup prepares the graphics card
 
 At the very first start the graphics driver compiles the game's shaders for four resolutions, behind a black window. The setup now does this at its end (`warm_card()` in `tools/desktop.py`, from

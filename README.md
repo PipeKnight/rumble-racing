@@ -3,14 +3,14 @@
 An independent port of *Rumble Racing* (Electronic Arts, 2001) for PlayStation 2. It compiles the game on your computer from your own
 disc and runs it in a window. It works with the US disc `SLUS-20174`, version 1.00, only.
 
-Files are on the [Releases](https://github.com/PipeKnight/rumble-racing/releases) page.
-**Nobody has played the port by hand yet**; the table below says what was tested and how.
+Files are on the [Releases](https://github.com/PipeKnight/rumble-racing/releases) page; [0.1.1](docs/RELEASE-0.1.1.md) makes the first start quicker and helps when a start is slow or
+has no sound. **I have not played the port by hand yet**; one player has reported on version 0.1.0. The table below says what was tested and how.
 
 No game data is included. You need an image of your own disc: `.iso`, or `.bin` and `.mdf` with raw CD sectors.
 
 ## What works, and what nobody has tested
 
-Everything was tested with programs that press the buttons, on Linux and without a real screen.
+Apart from that report, everything was tested with programs that press the buttons, on Linux and without a real screen.
 
 | | |
 | --- | --- |

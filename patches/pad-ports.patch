@@ -14,14 +14,14 @@ are passed on to the next player, and a single one becomes player 2, next to the
 controller is gone or back.
 
 On top of pad-layout.patch. The code is the same for two ports and for the four of a multitap.
-Test: ps2padtest, 22 new checks with SDL virtual pads.
+Test: ps2padtest, 25 new checks with SDL virtual pads.
 
 diff --git a/host/pad_ports.hpp b/host/pad_ports.hpp
 new file mode 100644
-index 0000000..8709c8c
+index 0000000..6ff29f1
 --- /dev/null
 +++ b/host/pad_ports.hpp
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,63 @@
 +#pragma once
 +// Which controller port a game controller takes. One that comes back, after an empty battery or a loose cable, gets the port that it had
 +// before, so two players do not change places when the second controller is back first. The players can still change on purpose: quick
@@ -53,11 +53,14 @@ index 0000000..8709c8c
 +inline Mark mark(SDL_GameController *pad) {
 +    const auto text = [](const char *s) { return std::string(s ? s : ""); };
 +    SDL_Joystick *j = SDL_GameControllerGetJoystick(pad);
-+    return {true, SDL_JoystickGetGUID(j), text(SDL_JoystickGetSerial(j)), text(SDL_JoystickPath(j))};
++    std::string path = text(SDL_JoystickPath(j));
++    if (path.rfind("XInput#", 0) == 0) path.clear();  // a slot of Windows, which the next controller may get, and no socket
++    return {true, SDL_JoystickGetGUID(j), text(SDL_JoystickGetSerial(j)), path};
 +}
 +
 +// How sure it is that both are the same controller; 0: they are not. The serial counts most, but cheap pads all have the same one. The
-+// system's path names the USB socket on Windows; on Linux it is a number that the next device may get, so it never counts alone.
++// system's path names the USB socket on Windows, but for SDL's XInput driver (see mark); on Linux it is a number that the next device may
++// get, so it never counts alone.
 +inline int likeness(const Mark &a, const Mark &b) {
 +    if (!a.set || !b.set) return 0;
 +    const bool both = !a.serial.empty() && !b.serial.empty();
@@ -74,9 +77,16 @@ index 0000000..8709c8c
 +        if (const int like = pads[port] ? -1 : likeness(m, last[port]); like > most) best = port, most = like;
 +    return best;
 +}
++
++// Whether a free port has lost a controller of this model: worth a word to the player when one is plugged in that joins with a button only.
++inline bool missed(const SDL_JoystickGUID &guid, SDL_GameController *const *pads, int count) {
++    for (int port = 0; port < count; ++port)
++        if (!pads[port] && last[port].set && !std::memcmp(&last[port].guid, &guid, sizeof guid)) return true;
++    return false;
++}
 +}  // namespace pad_ports
 diff --git a/host/pad_test.cpp b/host/pad_test.cpp
-index 8504d6e..bd779af 100644
+index 8504d6e..edda032 100644
 --- a/host/pad_test.cpp
 +++ b/host/pad_test.cpp
 @@ -14,6 +14,7 @@
@@ -100,10 +110,13 @@ index 8504d6e..bd779af 100644
  }
  
  void check(bool ok, const char *format, ...) {
-@@ -370,6 +374,87 @@ void test_unknown_pads(bool classic) {
-     unplug_unknown(phantom);
+@@ -269,6 +273,111 @@ int test_wheel() {
+     return g_failed ? 1 : 0;
  }
  
++SDL_Joystick *plug_unknown(int axes, int buttons, int hats, std::initializer_list<int> triggers, SDL_JoystickType type);
++void unplug_unknown(SDL_Joystick *j);
++
 +// Which port a controller gets when it comes back, and what the game sees meanwhile (host/pad_ports.hpp).
 +void test_ports() {
 +    std::printf("controllers that come back\n");
@@ -182,13 +195,34 @@ index 8504d6e..bd779af 100644
 +    check(drives(1, 1), "B had port 2 last");
 +    in(0);
 +    check(drives(0, 0), "A had port 1 last");
-+    out(0), out(1), later();
++    out(1);
++    if (ps2::os::env("PS2_PAD_GUESS") != "0") {
++        const auto join = [] {  // a pad without a layout takes its port with its first button
++            SDL_Joystick *j = plug_unknown(6, 24, 1, {}, SDL_JOYSTICK_TYPE_UNKNOWN);
++            SDL_JoystickSetVirtualButton(j, 0, SDL_PRESSED), pump();
++            SDL_JoystickSetVirtualButton(j, 0, SDL_RELEASED), pump();
++            return j;
++        };
++        SDL_GameController *none[pad_ports::kMost] = {};
++        SDL_Joystick *u = join();
++        check(on(0) && on(1), "one without a layout is player 2");
++        const SDL_JoystickGUID model = SDL_JoystickGetGUID(u);
++        unplug_unknown(u), pump();
++        check(!on(1) && pad_ports::missed(model, none, 2) && !pad_ports::missed(two, none, 2), "pulled out: its model is missed, another one is not");
++        out(0), later();
++        u = join();
++        check(on(1), "back before player 1: player 2 again");
++        unplug_unknown(u), pump();
++    } else {
++        out(0);
++    }
++    later();
 +}
 +
- int main() {
-     std::setvbuf(stdout, nullptr, _IONBF, 0);
-     SDL_SetMainReady();
-@@ -647,8 +732,10 @@ int main() {
+ // Pads without a layout in SDL (host/pad_guess.hpp), as Windows shows them: a number of buttons, axes and hats, and no more.
+ SDL_Joystick *plug_unknown(int axes, int buttons, int hats, std::initializer_list<int> triggers, SDL_JoystickType type = SDL_JOYSTICK_TYPE_UNKNOWN) {
+     SDL_VirtualJoystickDesc desc;
+@@ -647,8 +756,10 @@ int main() {
          check(buttons(poll_state(0)) == (1u << 14), "plugged in again while running: A -> cross works");
          unplug(0);
          pump();
@@ -200,14 +234,14 @@ index 8504d6e..bd779af 100644
          plug(0);
          pump();
          axis(0, SDL_CONTROLLER_AXIS_LEFTX, -32768);
-@@ -685,6 +772,7 @@ int main() {
- 
-     unplug(0);
-     pump();
-+    test_ports();
-     if (const std::string guess = ps2::os::env("PS2_PAD_GUESS"); guess != "0") {
+@@ -689,6 +800,7 @@ int main() {
          const std::string profile = ps2::os::env("PS2_PAD_PROFILE");
          test_unknown_pads(profile.empty() || profile == "classic");
+     }
++    test_ports();
+     std::printf("pad test: %d checks, %d failed\n", g_checks, g_failed);
+     SDL_Quit();
+     return g_failed ? 1 : 0;
 diff --git a/host/quickmenu.cpp b/host/quickmenu.cpp
 index 37fa56a..b041587 100644
 --- a/host/quickmenu.cpp
@@ -236,7 +270,7 @@ index 5ad7f64..186825d 100644
  };
  
 diff --git a/host/window.cpp b/host/window.cpp
-index d6e693c..58743ec 100644
+index d6e693c..28563c7 100644
 --- a/host/window.cpp
 +++ b/host/window.cpp
 @@ -52,6 +52,7 @@
@@ -306,9 +340,9 @@ index d6e693c..58743ec 100644
          pad = nullptr;
 +        g_pad_note = "Player " + std::to_string(port + 1) + "'s controller is gone" + (port ? "" : ". The keyboard works too");
 +        if (port == 0 && pad_ports::in_use) pad_ports::empty = true, pad_ports::empty_until = pad_ports::frames() + pad_ports::kEmptyFrames;
-+    }
-+}
-+
+     }
+ }
+ 
 +int pads_in() { return pad_count() - static_cast<int>(std::count(g_pads, g_pads + pad_count(), nullptr)); }
 +
 +// The players change controllers: each one goes to the next player who has one, with two controllers they swap. A single one goes on to the
@@ -329,9 +363,9 @@ index d6e693c..58743ec 100644
 +    for (int port = 0; port < pad_count(); ++port) {
 +        g_block_input[port] = true;
 +        if (g_pads[port]) std::fprintf(stderr, "[pad] changed: %s in port %d\n", or_unknown(SDL_GameControllerName(g_pads[port])), port + 1);
-     }
- }
- 
++    }
++}
++
 +// Whether the game sees a controller in the port. Port 1 always has one, for the keyboard, but for the moment after its controller is gone.
 +bool port_plugged(int port) {
 +    if (port > 0) return g_pads[port] != nullptr;
@@ -344,6 +378,33 @@ index d6e693c..58743ec 100644
  
  void offer_pad(int device) {
      if (wheel::enabled()) return;
+@@ -370,7 +415,7 @@ void offer_pad(int device) {
+         SDL_Joystick *j = pad_guess::waiting.back().handle;
+         std::fprintf(stderr, "[pad] SDL knows no button layout for %s (%04x:%04x, %d axes, %d buttons, %d hats); it joins with its first button\n", name.c_str(),
+                      SDL_JoystickGetVendor(j), SDL_JoystickGetProduct(j), SDL_JoystickNumAxes(j), SDL_JoystickNumButtons(j), SDL_JoystickNumHats(j));
+-        if (!g_pads[0]) g_pad_note = pad_guess::label(j) + ": press a button on it to play";
++        if (!g_pads[0] || pad_ports::missed(SDL_JoystickGetGUID(j), g_pads, pad_count())) g_pad_note = pad_guess::label(j) + ": press a button on it to play";
+         return;
+     }
+     for (const auto &w : pad_guess::waiting)
+@@ -386,7 +431,7 @@ void join_pad(SDL_JoystickID id) {
+     const int device = pad_guess::accept(id, name, map);
+     if (device < 0) return;
+     open_pad(device);
+-    for (int port = 0; port < 2; ++port)
++    for (int port = 0; port < pad_count(); ++port)
+         if (g_pads[port] && SDL_JoystickInstanceID(SDL_GameControllerGetJoystick(g_pads[port])) == id) {
+             std::fprintf(stderr, "[pad] layout by its shape: %s\n", map.c_str());
+             g_block_input[port] = true;  // the button that says "here I am" is not for the game
+@@ -394,7 +439,7 @@ void join_pad(SDL_JoystickID id) {
+             pad_guess::forget(id);
+             return;
+         }
+-    g_pad_note = name + " is not used: there are two controllers already";
++    g_pad_note = name + " is not used: every port has a controller";
+ }
+ 
+ // --- PS2_PAD_SCRIPT: virtual controllers, to test without hardware ---
 @@ -873,16 +918,20 @@ void poll_port(int port) {
      const bool racing = triggers || (port == 0 && wheel::enabled());
      const std::uint16_t left_trigger = racing ? kSquare : kL2;

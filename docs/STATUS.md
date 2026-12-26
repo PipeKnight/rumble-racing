@@ -29,9 +29,10 @@ With `pad-ports.patch`:
 - The two players swapped in the quick menu during the race: each controller then arrives in the other port.
 - Controller 1 pulled out: the race pauses with two players and with one. The port is empty for 30 frames, then it belongs to the keyboard and the game offers Continue. Half a second by the
   clock was too short on a slow computer: at 13 frames a second the game saw 7 empty frames and did not react. It needs 10 to 14.
+- A pad without a known layout that was player 2 joins as player 2 again, with its first button (test program only).
 - One player: goes on with a press that is not the controller's; the controller joins again later and steers.
 - Pulled out and back on the memory card question, in the opening film and while the menu loads: the game goes on and takes the presses after it.
-- `ps2padtest` passes in the classic, the trigger and the wheel layout (177, 179 and 22 checks).
+- `ps2padtest` passes in the classic, the trigger and the wheel layout (180, 182 and 22 checks).
 
 Open: real controllers, wireless ones above all; two of the same model without serial numbers, which cannot be told apart on Linux; and the messages on the picture, which
 these runs without a window do not show.

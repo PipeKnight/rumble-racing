@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -87,6 +88,18 @@ class Player(unittest.TestCase):
                 with contextlib.redirect_stdout(io.StringIO()) as out:
                     desktop.warm_card(Path(temp), command, "clang++")
                 self.assertIn("was not prepared", out.getvalue())
+
+    def test_no_part_of_the_setup_outlives_it(self):
+        part = "import subprocess,sys,time;subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']);print('up',flush=True);time.sleep(60)"
+        setup = f"import sys;sys.path.insert(0,{str(ROOT / 'tools')!r});import together;together.run([sys.executable,'-c',{part!r}])"
+        with subprocess.Popen([sys.executable, "-c", setup], stdout=subprocess.PIPE, stdin=subprocess.DEVNULL) as process:
+            self.assertEqual(process.stdout.readline().strip(), b"up")
+            process.kill()  # nothing in the setup can answer to this
+            start = time.monotonic()
+            process.stdout.read()  # ends when the last program that holds the pipe is gone
+            self.assertLess(time.monotonic() - start, 20)
+        setup = f"import sys;sys.path.insert(0,{str(ROOT / 'tools')!r});import together\nwith together.started([sys.executable,'-c','raise SystemExit(5)']) as p: p.wait()\nsys.exit(p.returncode+2)"
+        self.assertEqual(subprocess.run([sys.executable, "-c", setup]).returncode, 7)
 
     def test_the_package_takes_sources_and_misses_no_include(self):
         import package

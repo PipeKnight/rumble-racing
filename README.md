@@ -78,7 +78,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   `live-sse41`, `vif-in-place`, `no-sdl-picture` and the `--simd` choice), Kaido Battle 2 (`build-simd`, `vu-xgkick-delay`, and `warm_card()` in `tools/desktop.py`),
   Battle Gear 3 (the `vu0-` patches and `tools/vu0.py`, `sound-driver`, `silent-clock`, the latter in the form of Initial D Special Stage, and the textures in `host-uploads`), Enthusia
   (`fullscreen-guard` and the rule for the runtime files in `tools/package.py`), Racing Battle (`exact-lines`, `host-uploads`), Bomberman Kart (`texel-rounding`, `state-version-message`), WRC 3 (`gif-path3`, the `iop-` and `gs-clut-`
-  patches, `headless-exit`, `decode-index`) and WRC 4 (`ee-dynamic-delay-slot`).
+  patches, `headless-exit`, `decode-index`, and `tools/together.py` with its test) and WRC 4 (`ee-dynamic-delay-slot`).
 - The `upstream-` patches are later ps2-native-recomp commits under MIT; each patch names its commits and authors.
 - `vu-xgkick-delay` and `iop-start-args` are later fixes of ps2-native-recomp by ripsnort (`ae0af58a` and `9b54f04f`, MIT), fitted to
   the revision used here.

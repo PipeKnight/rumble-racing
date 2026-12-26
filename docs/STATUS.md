@@ -2,6 +2,18 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-26 · The parts of the setup end with it
+
+For 0.1.2: `tools/together.py` from my WRC 3 project ties the compiler, the preparation of the vector programs and the graphics card step to the setup. Before, a program that ended only
+the first process of the setup could leave the unseen game running. Tried on Linux with a disc image, without a usable graphics card:
+
+- A whole setup, and one more after an interrupted one, finish as before.
+- Setup ended by force while the unseen game ran: 11 programs before, none a second later.
+- Setup ended by force while compiling: nothing new starts, but the compilers already at work finish their file first. 4 programs were left after one second, none after three; in another
+  run 4 were still there after four seconds.
+
+Windows and macOS were not tried in this project. A launcher that ends only the Windows EXE still leaves the setup below it running.
+
 ## 2026-12-26 · Release 0.1.1
 
 Published from commit 9f6a96c (workflow run 51886457954). The files of that run were checked first:

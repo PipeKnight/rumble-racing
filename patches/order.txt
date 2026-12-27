@@ -111,3 +111,4 @@ strip-blocks.patch
 any-folder.patch
 pad-layout.patch
 pad-ports.patch
+amd-spans.patch

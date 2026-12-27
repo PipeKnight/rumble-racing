@@ -2,6 +2,39 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-27 · Less work for weak graphics chips
+
+A player's report on a handheld with integrated Radeon graphics: "a bit slow" in 0.1.1, even at the lowest settings. There is no such device here, so the work was counted on other hardware.
+
+Where the time goes, on an NVIDIA graphics card:
+
+- Over 90 % of the card's time is drawing triangles; reading and saving textures take about 2 % each. One batch, the track with the cars, holds 12,000 to 16,000 shapes.
+- At 2x and above the graphics chip is the slow part. For 1x on such a handheld that is probable in the heaviest scenes only; it is an estimate, not a measurement.
+
+For 0.1.3: `amd-spans.patch`. The lists that tell the chip which triangles to look at in each tile now follow the samples a triangle really covers. That was so for integrated Intel graphics on Windows
+only; now it is also so for integrated AMD graphics, on Windows and Linux. It works at 1x and 2x and changes nothing at higher settings. `PS2_NATIVE_SPANS=1` turns it on for any chip, `0` off.
+
+One picture at the start of a race with eight cars, drawn again and again on the same card:
+
+| | List entries | Time of the drawing step |
+|---|---|---|
+| 1x | 75,930 to 61,024 (-20 %) | 0.964 to 0.860 ms (-11 %) |
+| 2x | 214,657 to 186,302 (-13 %) | 1.752 to 1.422 ms (-19 %) |
+
+- Medians of four runs each at 1x and two each at 2x. The server was busy, so the counts are firmer than the times.
+- The cost: the processor needs 0.7 to 0.9 ms more per picture to build the lists, on slow cores.
+- Same pictures with it on and off, on a software graphics driver: 94 of 94, from two starts of a race, Sun Burn, a split-screen race and a tornado. In 79 of them split tiles were on as well.
+  A full build of the final patch: 15 of 15.
+- `ps2tilelisttest` passes, but it covers the ordinary lists only, not the exact ones. It takes about ten minutes.
+
+Tried and left as it was:
+
+- Split tiles for AMD: 13 % faster at 1x, but 11 % slower at 2x. They stay on for integrated Intel graphics only.
+- The graphics library's run-time checks in the draw program: about 9 % faster without them on this card, with the same pictures. They stay on for AMD, because a fault in the driver could then
+  crash the game and nobody here can try it.
+
+**No AMD chip was tried**, neither for speed nor for the picture, and the new code has not been built for Windows yet.
+
 ## 2026-12-26 · Setup in folders with unusual names
 
 For 0.1.3: the correction for the fault named in 0.1.2's release text. The Linux package built from commit a50c700 was set up twice, into the folders "Rumble Racing: it's (SD) & [2], no 1" and

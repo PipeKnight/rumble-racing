@@ -186,6 +186,18 @@ def warm(slot, command, compiler):
     print(f"{programs} vector programs ready", flush=True)
 
 
+def prepare_programs(slot, command, compiler):
+    """warm(), but the game is built already, so a preparation that fails must not stop the setup: the game compiles what is missing while it runs."""
+    try:
+        warm(slot, command, compiler)
+        return True
+    except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+        shutil.rmtree(slot / "vu", ignore_errors=True)  # may hold a half-written library
+        (slot / "vu").mkdir(exist_ok=True)
+        print(f"{error}\nThe vector programs could not be prepared. The setup goes on, and the game compiles them while you play, so it stutters at first", flush=True)
+        return False
+
+
 def warm_card(slot, command, compiler, api="auto"):
     """Let the graphics driver compile the game's shaders now. Otherwise it does so at the first start, behind a black window. The driver keeps them
     for later starts, if it has a cache; NVIDIA's on Linux keeps them apart by DISPLAY, so the environment stays as it is. Never a reason to fail."""
@@ -281,7 +293,7 @@ def setup(args):
         raise RuntimeError("The game could not be built; the messages above say why")
     if (slot / "vu").exists():
         shutil.rmtree(slot / "vu")  # may hold a half-written library from an interrupted setup
-    warm(slot, runner_command(slot, info, image), compiler)
+    prepare_programs(slot, runner_command(slot, info, image), compiler)
     if args.api != "software":
         warm_card(slot, runner_command(slot, info, image), compiler, args.api)
     files = [slot / RUNNER, slot / "game" / program, *(slot / "build").glob("*.dll"), *(slot / "vu").glob("*" + LIB)]

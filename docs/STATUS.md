@@ -2,9 +2,25 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-27 · Version 1.0.0: driving keys, a hint, a log line, a setup that goes on
+
+- **Keys** (`driving-keys.patch`). The game's own page, Game Options, Controller Config, shows that the right stick accelerates and reverses in all three configurations. The menus ignore both sticks. So W and S send the
+  right stick, and never choose anything in a menu. D-pad up is the horn, so the up arrow cannot be the accelerator as well. Tried in the game's window from a race start: S reverses to 28 mph; W reaches 122 mph in
+  about five seconds, as Cross does; steering, look back, view, pause, back, and every other key as a button in the log. No stunt was done and no power-up was at hand in this test.
+  Start and Triangle on one key pause too, but the view changes when the race goes on, so Escape is Start alone.
+- An unchanged `keys.ini` of the version before gets the new keys, one with a changed key stays (`ps2padtest`; the first also in the game).
+- **Hint** (`start-hint.patch`): "F1: menu and quit" for five seconds at power-on, seen over the game's first pictures, above its text.
+- **Log** (`slow-seconds.patch`): one line for each second below 95 % of the speed.
+- **Note without a graphics card**: the first form (757c28b) would never have gone away; now the corrected form is in.
+- **Setup**: when the vector programs cannot be prepared, it goes on and says so. Unit test; and a race start in the game with no prepared program ran to its end.
+- **The two switches** `PS2_NATIVE_SPANS` and `PS2_GPU_TRUSTED` reach the game in the finished Linux package: with 1 the log names them, and other values and other `PS2_` settings do not pass. On this NVIDIA card both are off by
+  default, so 0 looks the same as no setting. The runner in this test came from the same sources, but was not built by the package's own setup.
+- Full build on Linux: `ps2padtest` 199, 201 and 22 checks, `ps2vifunpacktest` and `ps2depthtriptest` without a failure; the check of the package passed.
+- Not seen yet: the Windows and macOS builds with all of this.
+
 ## 2026-12-27 · Play opens the game directly
 
-For 0.1.3: `recomplauncher.json` says `"opens": "game"`, RecompLauncher's "Straight to Game". On Windows that was not quite true: the EXE is a console program, so with a starter that has no console an empty one
+For 1.0.0: `recomplauncher.json` says `"opens": "game"`, RecompLauncher's "Straight to Game". On Windows that was not quite true: the EXE is a console program, so with a starter that has no console an empty one
 stood beside the game for as long as it ran. With `--direct` the EXE now lets go of a console that nobody else uses and passes messages and the exit code on (from my Wangan Midnight and Kaido Battle 2 ports). The setup,
 a double-click and a start from a terminal keep their console.
 
@@ -12,11 +28,11 @@ a double-click and a start from a terminal keep their console.
   4 seconds before the game's window, in none of 65 looks beside it. Not seen on a real Windows with this EXE, nor with the game itself.
 - Linux: the AppImage, prepared from the disc and started with the profile's arguments on a virtual screen, opens no window but the game's; with a second program beside it the check fails.
 - `tools/check_start.py` looks at this in every package build on Windows, and `tools/check_profile.py` on Linux, where it needs the disc. The first fails with the EXE of 0.1.2 and passes with the new code.
-- RecompLauncher itself was not used for this. Its page can show the fourth feature only once 0.1.3 is out.
+- RecompLauncher itself was not used for this. Its page can show the fourth feature only once 1.0.0 is out.
 
 ## 2026-12-27 · A computer without a usable graphics card
 
-For 0.1.3: `no-software-card.patch` from the Enthusia project, where a player with Intel graphics of 2013 could not start the game. Such a computer offers only Microsoft's Basic Render Driver, a graphics card that a program only
+For 1.0.0: `no-software-card.patch` from the Enthusia project, where a player with Intel graphics of 2013 could not start the game. Such a computer offers only Microsoft's Basic Render Driver, a graphics card that a program only
 plays, and the runner crashed in it. Now it is passed over like a missing card: the software renderer draws, and a note over the picture names the cause. The setup says it too.
 
 - Starts in a window on Linux, 400 frames each to their end: no driver at all, only a software driver (lavapipe), and that one asked for by name. The note is seen over the picture. With `PS2_GPU_SOFTWARE_ADAPTER=1` the software
@@ -31,7 +47,7 @@ plays, and the runner crashed in it. Now it is passed over like a missing card: 
 At the end of every picture the game reads 8 x 5 depth values back for each of two views and tests with them in its next picture whether the sun is hidden. Until now the game's thread waited each time for the
 drawing thread and the graphics card, twice in every picture of every race, also when the sun was out of view (three races, 18,097 pictures, 36,295 reads). At 4x many of these waits took over 10 ms.
 
-For 0.1.3: `late-depth.patch` from the Enthusia project, and `late-depth-places.patch` for the second place and for 32-bit depth values. The values are copied on the card and waited for where the game looks at them.
+For 1.0.0: `late-depth.patch` from the Enthusia project, and `late-depth-places.patch` for the second place and for 32-bit depth values. The values are copied on the card and waited for where the game looks at them.
 The game sees the same values at the same point of its program.
 
 - Exactly one function looks at the values, `1BBCA0` in the program; found by reading the program and by a hardware watch on the values in the
@@ -50,7 +66,7 @@ The game sees the same values at the same point of its program.
 Whole recorded races at 1x, the median picture: split screen has twice the shapes of a single race (28,600 against 13,800) and 1.6 times the list entries (114,900 against 70,100), but the graphics card
 needs about the same time. The extra work is the processor's: on slow cores 27 to 30 ms per picture over all threads against 17 to 21 ms. All three threads have more to do, the vector unit thread and the drawing thread most.
 
-For 0.1.3: `masked-unpack.patch`. About two of three unpack commands of this game write with a lane mask, and those went through a slow general loop. Old and new form in turn, medians, slow cores, 1x:
+For 1.0.0: `masked-unpack.patch`. About two of three unpack commands of this game write with a lane mask, and those went through a slow general loop. Old and new form in turn, medians, slow cores, 1x:
 
 | Processor time per picture | Old | New |
 |---|---|---|
@@ -78,7 +94,7 @@ Where the time goes, on an NVIDIA graphics card:
 - Over 90 % of the card's time is drawing triangles; reading and saving textures take about 2 % each. One batch, the track with the cars, holds 12,000 to 16,000 shapes.
 - At 2x and above the graphics chip is the slow part. For 1x on such a handheld that is probable in the heaviest scenes only; it is an estimate, not a measurement.
 
-For 0.1.3: `amd-spans.patch`. The lists that tell the chip which triangles to look at in each tile now follow the samples a triangle really covers. That was so for integrated Intel graphics on Windows
+For 1.0.0: `amd-spans.patch`. The lists that tell the chip which triangles to look at in each tile now follow the samples a triangle really covers. That was so for integrated Intel graphics on Windows
 only; now it is also so for integrated AMD graphics, on Windows and Linux. It works at 1x and 2x and changes nothing at higher settings. `PS2_NATIVE_SPANS=1` turns it on for any chip, `0` off.
 
 One picture at the start of a race with eight cars, drawn again and again on the same card:
@@ -101,13 +117,13 @@ Tried and left as it was:
   crash the game and nobody here can try it.
 
 To compare on another computer, the start now passes on two settings of the player, with the values 0 and 1 only: `PS2_NATIVE_SPANS` and `PS2_GPU_TRUSTED` (1 leaves out the run-time checks). All
-other `PS2_` settings are still dropped (`tests/test_switches.py`). Tried in the unit test, not in a finished package.
+other `PS2_` settings are still dropped (`tests/test_switches.py`). Tried in the finished Linux package on 27 December 2026.
 
 **No AMD chip was tried**, neither for speed nor for the picture, and the new code has not been built for Windows yet.
 
 ## 2026-12-26 · Setup in folders with unusual names
 
-For 0.1.3: the correction for the fault named in 0.1.2's release text. The Linux package built from commit a50c700 was set up twice, into the folders "Rumble Racing: it's (SD) & [2], no 1" and
+For 1.0.0: the correction for the fault named in 0.1.2's release text. The Linux package built from commit a50c700 was set up twice, into the folders "Rumble Racing: it's (SD) & [2], no 1" and
 "Rumble Racing: it's (SD) & [2], #1", with every way to the internet blocked:
 
 - With the computer's own build tools: runs through in 638 s, 33 vector programs ready.
@@ -119,7 +135,7 @@ Not tried: the Windows setup in such a folder.
 
 ## 2026-12-26 · Memory card written in parts
 
-For 0.1.3: the newer form of `ps2-native-recomp-z-card-write.patch`, from WRC: Rally Evolved, as Initial D: Special Stage carries it. The game's thread copies only the changed parts of the card.
+For 1.0.0: the newer form of `ps2-native-recomp-z-card-write.patch`, from WRC: Rally Evolved, as Initial D: Special Stage carries it. The game's thread copies only the changed parts of the card.
 
 - A new card formatted and saved from power-on over 5,700 frames, with the runner of 0.1.2 and the new one: both cards are the same byte for byte, the card check finds no fault, and all 95
   pictures are the same. The new card's save is found after a restart.
@@ -128,7 +144,7 @@ For 0.1.3: the newer form of `ps2-native-recomp-z-card-write.patch`, from WRC: R
 
 ## 2026-12-26 · Controllers that join late, get lost and come back
 
-For 0.1.3: `pad-layout.patch` from Initial D: Special Stage, for controllers without a known button layout, and the new `pad-ports.patch`. Tried in the real game with SDL's virtual controllers,
+For 1.0.0: `pad-layout.patch` from Initial D: Special Stage, for controllers without a known button layout, and the new `pad-ports.patch`. Tried in the real game with SDL's virtual controllers,
 which take the same way as real ones, on a graphics card.
 
 With the code of 0.1.2:

@@ -5,8 +5,6 @@ resort, and it crashed inside d3d10warp.dll while the draw programs were built, 
 a missing one, also when an API is asked for with PS2_GPU_BACKEND. The software renderer draws, and a note over the picture names the cause for 12 s.
 PS2_GPU_SOFTWARE_ADAPTER=1 or PS2_GPU_FALLBACK takes a software adapter again, for tests.
 
-From the Enthusia project (1cda224); only the lines around the place in gpu.hpp differ, because of strip-blocks.patch.
-
 --- a/host/quickmenu.cpp
 +++ b/host/quickmenu.cpp
 @@ -427,7 +427,14 @@
@@ -36,14 +34,16 @@ From the Enthusia project (1cda224); only the lines around the place in gpu.hpp 
  }  // namespace quickmenu
 --- a/host/window.cpp
 +++ b/host/window.cpp
-@@ -1622,6 +1622,30 @@
+@@ -1622,6 +1622,32 @@
          g_note_text.clear();
          if (!g_menu.is_open()) menu_paint(false);
      }
 +#ifdef PS2_GPU
 +    // No usable graphics card: say so for 12 s in all. Another note may stand in between; then this one comes back.
++    // Its last moment counts too, although the note is already cleared above: otherwise some time is always left and it never goes.
 +    static Uint32 card_shown = 0, card_seen = 0;
-+    if (card_shown < 12000 && ps2::gs::gpu::g_no_card.load() && g_window && !g_menu.is_open()) {
++    static bool card_up = false;
++    if (card_shown < 12000 && ps2::gs::gpu::g_no_card.load() && g_window) {
 +#if defined(_WIN32)
 +        static const std::string card_note = "No graphics card with Direct3D 12 or Vulkan could be used.\nThe processor draws the picture. That is usually too slow to play.";
 +#elif defined(__APPLE__)
@@ -52,14 +52,14 @@ From the Enthusia project (1cda224); only the lines around the place in gpu.hpp 
 +        static const std::string card_note = "No graphics card with Vulkan could be used.\nThe processor draws the picture. That is usually too slow to play.";
 +#endif
 +        const Uint32 now = SDL_GetTicks();
-+        if (g_note_text == card_note) {
-+            card_shown += now - card_seen;
-+            card_seen = now;
-+        } else if (g_note_text.empty()) {
++        if (card_up) card_shown += now - card_seen;
++        card_seen = now;
++        card_up = g_note_text == card_note;
++        if (g_note_text.empty() && card_shown < 12000 && !g_menu.is_open()) {
 +            if (!card_shown) std::fprintf(stderr, "[window] the player is told that no graphics card could be used\n");
 +            g_note_text = card_note;
 +            g_note_until = now + 12000 - card_shown;
-+            card_seen = now;
++            card_up = true;
 +            menu_paint(false);
 +        }
 +    }
@@ -139,14 +139,13 @@ From the Enthusia project (1cda224); only the lines around the place in gpu.hpp 
  #include <cstdint>
  #include <vector>
  
-@@ -26,6 +27,7 @@
+@@ -27,5 +28,6 @@
  
  extern Mode g_current_mode;  // set by init(); read through mode() on every shape, so it is not a call
  inline Mode mode() { return g_current_mode; }
 +inline std::atomic<bool> g_no_card{false};  // a card was wanted and none could be used: the software renderer draws, and the window says so
  bool init(Mode m);
  void draw(const State &s, const Vertex *v, int count);
- // A block of a triangle strip at once (strips.hpp): the same records in the same order as draw() for each of its triangles. False: nothing
 --- a/runtime/src/gs/gs.cpp
 +++ b/runtime/src/gs/gs.cpp
 @@ -601,7 +601,10 @@

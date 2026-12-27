@@ -16,7 +16,8 @@
   },
   "start": {
     "program": ["RumbleRacing-Windows-x64.exe", "RumbleRacing-Linux-x64.AppImage", "AppRun", "RumbleRacing.app"],
-    "args": ["--direct", "--disc", "{input:game}", "--data-dir", "{data}", "--setup-dir", "{data}/cache/setup"]
+    "args": ["--direct", "--disc", "{input:game}", "--data-dir", "{data}", "--setup-dir", "{data}/cache/setup"],
+    "opens": "game"
   },
   "settings": [
     {

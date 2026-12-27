@@ -2,6 +2,18 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-27 · Play opens the game directly
+
+For 0.1.3: `recomplauncher.json` says `"opens": "game"`, RecompLauncher's "Straight to Game". On Windows that was not quite true: the EXE is a console program, so with a starter that has no console an empty one
+stood beside the game for as long as it ran. With `--direct` the EXE now lets go of a console that nobody else uses and passes messages and the exit code on (from my Wangan Midnight and Kaido Battle 2 ports). The setup,
+a double-click and a start from a terminal keep their console.
+
+- Windows, under Wine, with a starter without a console and a made-up program as the game. The EXE of 0.1.2: console beside the game in all 71 looks. The new code with 0.1.2's support files: console gone after 0.1 seconds,
+  4 seconds before the game's window, in none of 65 looks beside it. Not seen on a real Windows with this EXE, nor with the game itself.
+- Linux: the AppImage, prepared from the disc and started with the profile's arguments on a virtual screen, opens no window but the game's; with a second program beside it the check fails.
+- `tools/check_start.py` looks at this in every package build on Windows, and `tools/check_profile.py` on Linux, where it needs the disc. The first fails with the EXE of 0.1.2 and passes with the new code.
+- RecompLauncher itself was not used for this. Its page can show the fourth feature only once 0.1.3 is out.
+
 ## 2026-12-27 · A computer without a usable graphics card
 
 For 0.1.3: `no-software-card.patch` from the Enthusia project, where a player with Intel graphics of 2013 could not start the game. Such a computer offers only Microsoft's Basic Render Driver, a graphics card that a program only

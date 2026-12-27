@@ -143,6 +143,9 @@ def windows(stage, app, output):
     check = subprocess.run([program, "--inspect-disc", "--disc", disc], capture_output=True, text=True)
     if not check.returncode or "SLUS_207.21;1, version 1.00. Expected" not in check.stderr:
         raise RuntimeError(f"The Windows program did not say which disc it found: {check}")
+    disc.write_bytes(plain())
+    from check_start import check_exe
+    check_exe(program, disc, compiler)
     print(f"{program.name}: recognises the game wherever SYSTEM.CNF lies, and names another disc", flush=True)
     return [program, bundle]
 

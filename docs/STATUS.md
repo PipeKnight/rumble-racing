@@ -2,6 +2,18 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-27 · The finished files of 1.0.0
+
+Built on GitHub from c038d42, all jobs green, macOS too. Checked before the release, with the files players get. The disc image is my own.
+
+- Windows: on GitHub's machine a made-up game opens without a console beside it. Under Wine the EXE takes the real disc, refuses another game and a file of zeros by name,
+  and begins the setup: disc read, game translated, 28 of 144 files compiled when I stopped it after four minutes. `wine powershell` does nothing, so the build tools were put there beforehand. The real game was not run.
+- Linux, a fresh setup from the AppImage in a folder with a space and square brackets: finished, 33 vector programs ready. All eight starts of the launcher's settings end cleanly, and Play opens one window.
+- Update of a 0.1.2 folder: all 23 files of the player unchanged after the setup, the old build gone. A quick save made with 0.1.2 loads, and the game goes on from it. The memory card's save loads,
+  and all 98 pictures on the way to the cups are the same as with 0.1.2. An old key file that nobody changed gets the new keys at the first start; one with a single changed key stays as it is.
+- Pictures looked at, on an NVIDIA card: power-on with the hint, the quick menu and its Quit, the menus and cups, a car standing at the start of a race. Closing the window also ends the game within a second.
+- Not in this trial: a drive, sound, real controllers, a real Windows PC, a Mac with a disc, AMD and Intel cards.
+
 ## 2026-12-27 · Version 1.0.0: driving keys, a hint, a log line, a setup that goes on
 
 - **Keys** (`driving-keys.patch`). The game's own page, Game Options, Controller Config, shows that the right stick accelerates and reverses in all three configurations. The menus ignore both sticks. So W and S send the

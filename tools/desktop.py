@@ -138,8 +138,13 @@ def installed(slot):
         return False
 
 
+# Drawing switches a player may set to 0 or 1 to compare speed; the picture stays the same. PS2_GPU_TRUSTED=1 leaves out the graphics library's run-time
+# checks in the draw program (on by itself only for Intel on Windows), PS2_NATIVE_SPANS builds exact tile lists (on for integrated Intel and AMD).
+SWITCHES = "PS2_GPU_TRUSTED", "PS2_NATIVE_SPANS"
+
+
 def environment(slot, compiler, api="auto"):
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PS2_")}
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PS2_") or k in SWITCHES and v in ("0", "1")}
     env.update(PS2_EE_LIVE="0", PS2_VU_LIVE=str(slot / "vu"), PS2_VU_LIVE_DRAIN="1", PS2_VU_CXX=str(compiler),
                PS2_WHEEL_FFB="off", PS2_WINDOW_TITLE=TITLE, PS2_NO_LOG_COPY="1")
     if api == "software":

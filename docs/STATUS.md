@@ -33,6 +33,9 @@ Tried and left as it was:
 - The graphics library's run-time checks in the draw program: about 9 % faster without them on this card, with the same pictures. They stay on for AMD, because a fault in the driver could then
   crash the game and nobody here can try it.
 
+To compare on another computer, the start now passes on two settings of the player, with the values 0 and 1 only: `PS2_NATIVE_SPANS` and `PS2_GPU_TRUSTED` (1 leaves out the run-time checks). All
+other `PS2_` settings are still dropped (`tests/test_switches.py`). Tried in the unit test, not in a finished package.
+
 **No AMD chip was tried**, neither for speed nor for the picture, and the new code has not been built for Windows yet.
 
 ## 2026-12-26 · Setup in folders with unusual names

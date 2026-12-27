@@ -26,6 +26,9 @@ the RecompLauncher profile covers.
 
 ## Download and play
 
+The game needs a graphics card with Direct3D 12 or Vulkan. On Windows, Intel graphics of the 4th Core generation (2013, such as HD Graphics 4400) and older have neither. There the game starts from
+0.1.3 on, but the processor has to draw the picture, and that is too slow to play.
+
 | System | File | Needed first |
 | --- | --- | --- |
 | Windows x64 | `RumbleRacing-Windows-x64.exe`, or `RumbleRacing-Easy-Setup-Windows-x64.zip` for RecompLauncher | nothing; the first start downloads the build tools |
@@ -80,7 +83,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
 ## Sources
 
 - `patches/test-driver.patch` comes from the Enthusia project.
-- Shared fixes in `patches/` from the sister projects Enthusia (`late-depth`), Wangan Midnight (`load-pads` and the `PS2_PAD_EMPTY` setting in `pad-ports`), The Fast and the Furious (`held-textures`,
+- Shared fixes in `patches/` from the sister projects Enthusia (`late-depth`, `no-software-card` and the check that goes with it), Wangan Midnight (`load-pads` and the `PS2_PAD_EMPTY` setting in `pad-ports`), The Fast and the Furious (`held-textures`,
   `live-sse41`, `vif-in-place`, `no-sdl-picture` and the `--simd` choice), Kaido Battle 2 (`build-simd`, `vu-xgkick-delay`, and `warm_card()` in `tools/desktop.py`),
   Battle Gear 3 (the disc check in `packaging/Launcher.cs`, the `vu0-` patches and `tools/vu0.py`, `sound-driver`, `silent-clock`, the latter in the form of Initial D Special Stage, and the textures in `host-uploads`), Enthusia
   (`fullscreen-guard` and the rule for the runtime files in `tools/package.py`), Racing Battle (`exact-lines`, `host-uploads`), Bomberman Kart (`texel-rounding`, `state-version-message`), WRC 3 (`gif-path3`, the `iop-` and `gs-clut-`

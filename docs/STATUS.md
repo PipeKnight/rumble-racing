@@ -2,6 +2,18 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-27 · A computer without a usable graphics card
+
+For 0.1.3: `no-software-card.patch` from the Enthusia project, where a player with Intel graphics of 2013 could not start the game. Such a computer offers only Microsoft's Basic Render Driver, a graphics card that a program only
+plays, and the runner crashed in it. Now it is passed over like a missing card: the software renderer draws, and a note over the picture names the cause. The setup says it too.
+
+- Starts in a window on Linux, 400 frames each to their end: no driver at all, only a software driver (lavapipe), and that one asked for by name. The note is seen over the picture. With `PS2_GPU_SOFTWARE_ADAPTER=1` the software
+  driver is used, and a real card is used as before.
+- The setup's step for the graphics card says "Graphics card ready" with a real card and names the missing card in the other two cases.
+- The check of the package now starts the runner as a player does, without choosing how to draw. It passes for the Linux package. The crash itself was not reproduced with this game, and its Windows package has not been built with the patch.
+- Too slow to play: in split screen the software renderer drew 4 to 5 pictures a second on a faster processor than those of 2013.
+- For later tests: those that draw with lavapipe as if it were the card need `PS2_GPU_SOFTWARE_ADAPTER=1` from here on, or they test the software renderer.
+
 ## 2026-12-27 · No more waiting for the sun test
 
 At the end of every picture the game reads 8 x 5 depth values back for each of two views and tests with them in its next picture whether the sun is hidden. Until now the game's thread waited each time for the

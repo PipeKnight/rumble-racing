@@ -10,6 +10,8 @@ Changes for players since 0.1.2:
 - If the first controller is lost, the race pauses, as it does for the second one. You can go on with the keyboard at once.
 - New under F1, Change keys, Gamepad buttons: "Controllers" swaps the two players. With one controller it makes that one player 2, next to the keyboard as player 1.
 
+- Windows, start: on a computer whose graphics chip has neither Direct3D 12 nor Vulkan, such as the Intel HD Graphics 4400 of 2013, the game crashed before it began. It starts now and says over the picture what is
+  missing. Without such a card it is too slow to play.
 - Races run faster on many computers, most of all at higher resolutions: the game no longer waits for the graphics card twice in every picture.
 - Less work for the processor in races, most of all with two players: about 6 % per picture in split screen. It matters on weak computers only.
 - Handhelds and laptops with integrated AMD graphics: a little less work for the graphics chip at 1x and 2x, with the same picture. Not tested on such a device; how much faster it gets there is unknown.

@@ -2,6 +2,25 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-27 · No more waiting for the sun test
+
+At the end of every picture the game reads 8 x 5 depth values back for each of two views and tests with them in its next picture whether the sun is hidden. Until now the game's thread waited each time for the
+drawing thread and the graphics card, twice in every picture of every race, also when the sun was out of view (three races, 18,097 pictures, 36,295 reads). At 4x many of these waits took over 10 ms.
+
+For 0.1.3: `late-depth.patch` from the Enthusia project, and `late-depth-places.patch` for the second place and for 32-bit depth values. The values are copied on the card and waited for where the game looks at them.
+The game sees the same values at the same point of its program.
+
+- Exactly one function looks at the values, `1BBCA0` in the program; found by reading the program and by a hardware watch on the values in the
+  race: besides the reading back itself, only the translated part of the program with this function touched them. The game looks only when the sun's place is within the picture: on So Refined around pictures 7,320 to 7,400
+  of the test race, not in the watched stretches of Sun Burn and split screen.
+- With the wait and without it, a wrong pattern standing in place of the values until they arrive: every picture of the first 690 on So Refined, 181 of them from the stretch with the sun test, and a saved state in the middle of it
+  are the same (software graphics driver, 1x). So are 291 pictures, every 40th, and the saved states at the end of longer stretches on a graphics card: So Refined and Sun Burn at 1x, split screen at 4x.
+- In that stretch a cliff hides the sun. The visible sun with its glare, and the sun test of the second player, did not come up; their values are the same in the saved states.
+- 26 of 26 short split-screen starts at 4x on a graphics card ran to their end.
+- Median time per picture at 4x on a graphics card, the two ways in turn on a busy server: single race 33.1 and 31.9 ms with the wait, 24.3, 31.0 and 28.3 ms without; split screen 54.4, 47.7 and 47.0 ms with it, 44.0 and
+  37.3 ms without. About 15 % less; the runs scatter, and these are no speeds a player can expect.
+- Setting `PS2_LATE_DEPTH=0` for the runner brings the wait back. Not tried: AMD and Intel graphics, Windows, and a longer race at 4x.
+
 ## 2026-12-27 · Split screen: where the time goes, and faster unpacking of vertex data
 
 Whole recorded races at 1x, the median picture: split screen has twice the shapes of a single race (28,600 against 13,800) and 1.6 times the list entries (114,900 against 70,100), but the graphics card

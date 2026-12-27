@@ -85,6 +85,9 @@ With `pad-ports.patch`:
 Open: real controllers, wireless ones above all; two of the same model without serial numbers, which cannot be told apart on Linux; and the messages on the picture, which
 these runs without a window do not show.
 
+2026-12-27: `PS2_PAD_EMPTY=0`, from the Wangan Midnight port, leaves out the 30 empty frames for games that do not pause by themselves. This game does, so nothing changes here. The controller
+tests pass in all three layouts (180, 182 and 22 checks).
+
 ## 2026-12-26 · A second player's report
 
 A player says that 0.1.0 "works great" on Windows 11 with a Ryzen 5 5600 and a GeForce RTX 4060. It is the second report from a real Windows PC, after the one with an AMD card. There is

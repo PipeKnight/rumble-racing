@@ -2,6 +2,30 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-27 · Split screen: where the time goes, and faster unpacking of vertex data
+
+Whole recorded races at 1x, the median picture: split screen has twice the shapes of a single race (28,600 against 13,800) and 1.6 times the list entries (114,900 against 70,100), but the graphics card
+needs about the same time. The extra work is the processor's: on slow cores 27 to 30 ms per picture over all threads against 17 to 21 ms. All three threads have more to do, the vector unit thread and the drawing thread most.
+
+For 0.1.3: `masked-unpack.patch`. About two of three unpack commands of this game write with a lane mask, and those went through a slow general loop. Old and new form in turn, medians, slow cores, 1x:
+
+| Processor time per picture | Old | New |
+|---|---|---|
+| Split screen, vector unit thread (4 pairs) | 7.5 ms | 5.8 ms (-23 %) |
+| Split screen, all threads | 24.2 ms | 22.8 ms (-6 %) |
+| Single race, vector unit thread (3 pairs) | 4.9 ms | 3.4 ms (-31 %) |
+
+- The server was busy, so these are comparisons, not speeds a player can expect. The vector unit thread was faster in all seven pairs.
+- `ps2vifunpacktest` passes: 27,135 random unpacks equal to a plain model of the rules. Two copies with a fault put in on purpose fail it.
+- Pictures with the old and the new form, software graphics driver: 64 of 64 the same, from So Refined, Sun Burn and a split-screen race.
+- Processors without SSE4.1 keep the general loop. No Windows build yet.
+
+Looked at and left alone:
+
+- The drawing thread is the slowest one with a graphics card. Handing data to the card takes 12 % of it, inside the graphics library. The two helper threads that relieve it stay off on Windows until they
+  have been tried there.
+- Software drawing manages 4 to 5 pictures a second in split screen here. All of it runs in one thread, so small savings do not make it playable.
+
 ## 2026-12-27 · Less work for weak graphics chips
 
 A player's report on a handheld with integrated Radeon graphics: "a bit slow" in 0.1.1, even at the lowest settings. There is no such device here, so the work was counted on other hardware.

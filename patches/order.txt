@@ -117,3 +117,4 @@ late-depth.patch
 late-depth-places.patch
 no-software-card.patch
 slow-seconds.patch
+start-hint.patch

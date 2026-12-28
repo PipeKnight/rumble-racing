@@ -2,9 +2,152 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-27 · The finished files of 1.0.0
+
+Built on GitHub from c038d42, all jobs green, macOS too. Checked before the release, with the files players get. The disc image is my own.
+
+- Windows: on GitHub's machine a made-up game opens without a console beside it. Under Wine the EXE takes the real disc, refuses another game and a file of zeros by name,
+  and begins the setup: disc read, game translated, 28 of 144 files compiled when I stopped it after four minutes. `wine powershell` does nothing, so the build tools were put there beforehand. The real game was not run.
+- Linux, a fresh setup from the AppImage in a folder with a space and square brackets: finished, 33 vector programs ready. All eight starts of the launcher's settings end cleanly, and Play opens one window.
+- Update of a 0.1.2 folder: all 23 files of the player unchanged after the setup, the old build gone. A quick save made with 0.1.2 loads, and the game goes on from it. The memory card's save loads,
+  and all 98 pictures on the way to the cups are the same as with 0.1.2. An old key file that nobody changed gets the new keys at the first start; one with a single changed key stays as it is.
+- Pictures looked at, on an NVIDIA card: power-on with the hint, the quick menu and its Quit, the menus and cups, a car standing at the start of a race. Closing the window also ends the game within a second.
+- Not in this trial: a drive, sound, real controllers, a real Windows PC, a Mac with a disc, AMD and Intel cards.
+
+## 2026-12-27 · Version 1.0.0: driving keys, a hint, a log line, a setup that goes on
+
+- **Keys** (`driving-keys.patch`). The game's own page, Game Options, Controller Config, shows that the right stick accelerates and reverses in all three configurations. The menus ignore both sticks. So W and S send the
+  right stick, and never choose anything in a menu. D-pad up is the horn, so the up arrow cannot be the accelerator as well. Tried in the game's window from a race start: S reverses to 28 mph; W reaches 122 mph in
+  about five seconds, as Cross does; steering, look back, view, pause, back, and every other key as a button in the log. No stunt was done and no power-up was at hand in this test.
+  Start and Triangle on one key pause too, but the view changes when the race goes on, so Escape is Start alone.
+- An unchanged `keys.ini` of the version before gets the new keys, one with a changed key stays (`ps2padtest`; the first also in the game).
+- **Hint** (`start-hint.patch`): "F1: menu and quit" for five seconds at power-on, seen over the game's first pictures, above its text.
+- **Log** (`slow-seconds.patch`): one line for each second below 95 % of the speed.
+- **Note without a graphics card**: the first form (757c28b) would never have gone away; now the corrected form is in.
+- **Setup**: when the vector programs cannot be prepared, it goes on and says so. Unit test; and a race start in the game with no prepared program ran to its end.
+- **The two switches** `PS2_NATIVE_SPANS` and `PS2_GPU_TRUSTED` reach the game in the finished Linux package: with 1 the log names them, and other values and other `PS2_` settings do not pass. On this NVIDIA card both are off by
+  default, so 0 looks the same as no setting. The runner in this test came from the same sources, but was not built by the package's own setup.
+- Full build on Linux: `ps2padtest` 199, 201 and 22 checks, `ps2vifunpacktest` and `ps2depthtriptest` without a failure; the check of the package passed.
+- Not seen yet: the Windows and macOS builds with all of this.
+
+## 2026-12-27 · Play opens the game directly
+
+For 1.0.0: `recomplauncher.json` says `"opens": "game"`, RecompLauncher's "Straight to Game". On Windows that was not quite true: the EXE is a console program, so with a starter that has no console an empty one
+stood beside the game for as long as it ran. With `--direct` the EXE now lets go of a console that nobody else uses and passes messages and the exit code on (from my Wangan Midnight and Kaido Battle 2 ports). The setup,
+a double-click and a start from a terminal keep their console.
+
+- Windows, under Wine, with a starter without a console and a made-up program as the game. The EXE of 0.1.2: console beside the game in all 71 looks. The new code with 0.1.2's support files: console gone after 0.1 seconds,
+  4 seconds before the game's window, in none of 65 looks beside it. Not seen on a real Windows with this EXE, nor with the game itself.
+- Linux: the AppImage, prepared from the disc and started with the profile's arguments on a virtual screen, opens no window but the game's; with a second program beside it the check fails.
+- `tools/check_start.py` looks at this in every package build on Windows, and `tools/check_profile.py` on Linux, where it needs the disc. The first fails with the EXE of 0.1.2 and passes with the new code.
+- RecompLauncher itself was not used for this. Its page can show the fourth feature only once 1.0.0 is out.
+
+## 2026-12-27 · A computer without a usable graphics card
+
+For 1.0.0: `no-software-card.patch` from the Enthusia project, where a player with Intel graphics of 2013 could not start the game. Such a computer offers only Microsoft's Basic Render Driver, a graphics card that a program only
+plays, and the runner crashed in it. Now it is passed over like a missing card: the software renderer draws, and a note over the picture names the cause. The setup says it too.
+
+- Starts in a window on Linux, 400 frames each to their end: no driver at all, only a software driver (lavapipe), and that one asked for by name. The note is seen over the picture. With `PS2_GPU_SOFTWARE_ADAPTER=1` the software
+  driver is used, and a real card is used as before.
+- The setup's step for the graphics card says "Graphics card ready" with a real card and names the missing card in the other two cases.
+- The check of the package now starts the runner as a player does, without choosing how to draw. It passes for the Linux package. The crash itself was not reproduced with this game, and its Windows package has not been built with the patch.
+- Too slow to play: in split screen the software renderer drew 4 to 5 pictures a second on a faster processor than those of 2013.
+- For later tests: those that draw with lavapipe as if it were the card need `PS2_GPU_SOFTWARE_ADAPTER=1` from here on, or they test the software renderer.
+
+## 2026-12-27 · No more waiting for the sun test
+
+At the end of every picture the game reads 8 x 5 depth values back for each of two views and tests with them in its next picture whether the sun is hidden. Until now the game's thread waited each time for the
+drawing thread and the graphics card, twice in every picture of every race, also when the sun was out of view (three races, 18,097 pictures, 36,295 reads). At 4x many of these waits took over 10 ms.
+
+For 1.0.0: `late-depth.patch` from the Enthusia project, and `late-depth-places.patch` for the second place and for 32-bit depth values. The values are copied on the card and waited for where the game looks at them.
+The game sees the same values at the same point of its program.
+
+- Exactly one function looks at the values, `1BBCA0` in the program; found by reading the program and by a hardware watch on the values in the
+  race: besides the reading back itself, only the translated part of the program with this function touched them. The game looks only when the sun's place is within the picture: on So Refined around pictures 7,320 to 7,400
+  of the test race, not in the watched stretches of Sun Burn and split screen.
+- With the wait and without it, a wrong pattern standing in place of the values until they arrive: every picture of the first 690 on So Refined, 181 of them from the stretch with the sun test, and a saved state in the middle of it
+  are the same (software graphics driver, 1x). So are 291 pictures, every 40th, and the saved states at the end of longer stretches on a graphics card: So Refined and Sun Burn at 1x, split screen at 4x.
+- In that stretch a cliff hides the sun. The visible sun with its glare, and the sun test of the second player, did not come up; their values are the same in the saved states.
+- 26 of 26 short split-screen starts at 4x on a graphics card ran to their end.
+- Median time per picture at 4x on a graphics card, the two ways in turn on a busy server: single race 33.1 and 31.9 ms with the wait, 24.3, 31.0 and 28.3 ms without; split screen 54.4, 47.7 and 47.0 ms with it, 44.0 and
+  37.3 ms without. About 15 % less; the runs scatter, and these are no speeds a player can expect.
+- Setting `PS2_LATE_DEPTH=0` for the runner brings the wait back. Not tried: AMD and Intel graphics, Windows, and a longer race at 4x.
+
+## 2026-12-27 · Split screen: where the time goes, and faster unpacking of vertex data
+
+Whole recorded races at 1x, the median picture: split screen has twice the shapes of a single race (28,600 against 13,800) and 1.6 times the list entries (114,900 against 70,100), but the graphics card
+needs about the same time. The extra work is the processor's: on slow cores 27 to 30 ms per picture over all threads against 17 to 21 ms. All three threads have more to do, the vector unit thread and the drawing thread most.
+
+For 1.0.0: `masked-unpack.patch`. About two of three unpack commands of this game write with a lane mask, and those went through a slow general loop. Old and new form in turn, medians, slow cores, 1x:
+
+| Processor time per picture | Old | New |
+|---|---|---|
+| Split screen, vector unit thread (4 pairs) | 7.5 ms | 5.8 ms (-23 %) |
+| Split screen, all threads | 24.2 ms | 22.8 ms (-6 %) |
+| Single race, vector unit thread (3 pairs) | 4.9 ms | 3.4 ms (-31 %) |
+
+- The server was busy, so these are comparisons, not speeds a player can expect. The vector unit thread was faster in all seven pairs.
+- `ps2vifunpacktest` passes: 27,135 random unpacks equal to a plain model of the rules. Two copies with a fault put in on purpose fail it.
+- Pictures with the old and the new form, software graphics driver: 64 of 64 the same, from So Refined, Sun Burn and a split-screen race.
+- Processors without SSE4.1 keep the general loop. No Windows build yet.
+
+Looked at and left alone:
+
+- The drawing thread is the slowest one with a graphics card. Handing data to the card takes 12 % of it, inside the graphics library. The two helper threads that relieve it stay off on Windows until they
+  have been tried there.
+- Software drawing manages 4 to 5 pictures a second in split screen here. All of it runs in one thread, so small savings do not make it playable.
+
+## 2026-12-27 · Less work for weak graphics chips
+
+A player's report on a handheld with integrated Radeon graphics: "a bit slow" in 0.1.1, even at the lowest settings. There is no such device here, so the work was counted on other hardware.
+
+Where the time goes, on an NVIDIA graphics card:
+
+- Over 90 % of the card's time is drawing triangles; reading and saving textures take about 2 % each. One batch, the track with the cars, holds 12,000 to 16,000 shapes.
+- At 2x and above the graphics chip is the slow part. For 1x on such a handheld that is probable in the heaviest scenes only; it is an estimate, not a measurement.
+
+For 1.0.0: `amd-spans.patch`. The lists that tell the chip which triangles to look at in each tile now follow the samples a triangle really covers. That was so for integrated Intel graphics on Windows
+only; now it is also so for integrated AMD graphics, on Windows and Linux. It works at 1x and 2x and changes nothing at higher settings. `PS2_NATIVE_SPANS=1` turns it on for any chip, `0` off.
+
+One picture at the start of a race with eight cars, drawn again and again on the same card:
+
+| | List entries | Time of the drawing step |
+|---|---|---|
+| 1x | 75,930 to 61,024 (-20 %) | 0.964 to 0.860 ms (-11 %) |
+| 2x | 214,657 to 186,302 (-13 %) | 1.752 to 1.422 ms (-19 %) |
+
+- Medians of four runs each at 1x and two each at 2x. The server was busy, so the counts are firmer than the times.
+- The cost: the processor needs 0.7 to 0.9 ms more per picture to build the lists, on slow cores.
+- Same pictures with it on and off, on a software graphics driver: 94 of 94, from two starts of a race, Sun Burn, a split-screen race and a tornado. In 79 of them split tiles were on as well.
+  A full build of the final patch: 15 of 15.
+- `ps2tilelisttest` passes, but it covers the ordinary lists only, not the exact ones. It takes about ten minutes.
+
+Tried and left as it was:
+
+- Split tiles for AMD: 13 % faster at 1x, but 11 % slower at 2x. They stay on for integrated Intel graphics only.
+- The graphics library's run-time checks in the draw program: about 9 % faster without them on this card, with the same pictures. They stay on for AMD, because a fault in the driver could then
+  crash the game and nobody here can try it.
+
+To compare on another computer, the start now passes on two settings of the player, with the values 0 and 1 only: `PS2_NATIVE_SPANS` and `PS2_GPU_TRUSTED` (1 leaves out the run-time checks). All
+other `PS2_` settings are still dropped (`tests/test_switches.py`). Tried in the finished Linux package on 27 December 2026.
+
+**No AMD chip was tried**, neither for speed nor for the picture, and the new code has not been built for Windows yet.
+
+## 2026-12-26 · Setup in folders with unusual names
+
+For 1.0.0: the correction for the fault named in 0.1.2's release text. The Linux package built from commit a50c700 was set up twice, into the folders "Rumble Racing: it's (SD) & [2], no 1" and
+"Rumble Racing: it's (SD) & [2], #1", with every way to the internet blocked:
+
+- With the computer's own build tools: runs through in 638 s, 33 vector programs ready.
+- With only the programs of a published SteamOS package list in reach and the packages from a copy: runs through in 664 s. The set of build tools went to the home folder instead of the data folder.
+- Each game then starts in a window up to the memory card question, and closing the window ends it with code 0.
+- The usual check of the same package passes, with the controller tests in all three layouts.
+
+Not tried: the Windows setup in such a folder.
+
 ## 2026-12-26 · Memory card written in parts
 
-For 0.1.3: the newer form of `ps2-native-recomp-z-card-write.patch`, from WRC: Rally Evolved, as Initial D: Special Stage carries it. The game's thread copies only the changed parts of the card.
+For 1.0.0: the newer form of `ps2-native-recomp-z-card-write.patch`, from WRC: Rally Evolved, as Initial D: Special Stage carries it. The game's thread copies only the changed parts of the card.
 
 - A new card formatted and saved from power-on over 5,700 frames, with the runner of 0.1.2 and the new one: both cards are the same byte for byte, the card check finds no fault, and all 95
   pictures are the same. The new card's save is found after a restart.
@@ -13,7 +156,7 @@ For 0.1.3: the newer form of `ps2-native-recomp-z-card-write.patch`, from WRC: R
 
 ## 2026-12-26 · Controllers that join late, get lost and come back
 
-For 0.1.3: `pad-layout.patch` from Initial D: Special Stage, for controllers without a known button layout, and the new `pad-ports.patch`. Tried in the real game with SDL's virtual controllers,
+For 1.0.0: `pad-layout.patch` from Initial D: Special Stage, for controllers without a known button layout, and the new `pad-ports.patch`. Tried in the real game with SDL's virtual controllers,
 which take the same way as real ones, on a graphics card.
 
 With the code of 0.1.2:
@@ -36,6 +179,9 @@ With `pad-ports.patch`:
 
 Open: real controllers, wireless ones above all; two of the same model without serial numbers, which cannot be told apart on Linux; and the messages on the picture, which
 these runs without a window do not show.
+
+2026-12-27: `PS2_PAD_EMPTY=0`, from the Wangan Midnight port, leaves out the 30 empty frames for games that do not pause by themselves. This game does, so nothing changes here. The controller
+tests pass in all three layouts (180, 182 and 22 checks).
 
 ## 2026-12-26 · A second player's report
 

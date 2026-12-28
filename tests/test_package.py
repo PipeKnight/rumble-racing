@@ -26,6 +26,23 @@ class Player(unittest.TestCase):
             self.assertIn(flag, options)
             self.assertIn(flag, windows)
 
+    def test_programs_that_cannot_be_prepared_do_not_stop_the_setup(self):
+        import desktop
+        with tempfile.TemporaryDirectory() as temp:
+            for command in ([str(Path(temp) / "missing")], [sys.executable, "-c", "raise SystemExit(3)"]):
+                (Path(temp) / "vu").mkdir(exist_ok=True)
+                (Path(temp) / "vu/half.so").write_text("half")
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertFalse(desktop.prepare_programs(Path(temp), command, "clang++"))
+                self.assertIn("The setup goes on", out.getvalue())
+                self.assertEqual(list((Path(temp) / "vu").iterdir()), [])
+
+    def test_play_opens_the_game(self):
+        """RecompLauncher's "Straight to Game". True only while the start never builds or asks; tools/check_start.py looks at the windows."""
+        start = json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))["start"]
+        self.assertEqual(start["opens"], "game")
+        self.assertIn("--direct", start["args"])
+
     def test_icons_are_complete(self):
         import icons
         ico, icns = ((ROOT / f"packaging/icon.{kind}").read_bytes() for kind in ("ico", "icns"))

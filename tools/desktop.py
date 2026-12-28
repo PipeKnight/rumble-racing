@@ -138,8 +138,13 @@ def installed(slot):
         return False
 
 
+# Drawing switches a player may set to 0 or 1 to compare speed; the picture stays the same. PS2_GPU_TRUSTED=1 leaves out the graphics library's run-time
+# checks in the draw program (on by itself only for Intel on Windows), PS2_NATIVE_SPANS builds exact tile lists (on for integrated Intel and AMD).
+SWITCHES = "PS2_GPU_TRUSTED", "PS2_NATIVE_SPANS"
+
+
 def environment(slot, compiler, api="auto"):
-    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PS2_")}
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PS2_") or k in SWITCHES and v in ("0", "1")}
     env.update(PS2_EE_LIVE="0", PS2_VU_LIVE=str(slot / "vu"), PS2_VU_LIVE_DRAIN="1", PS2_VU_CXX=str(compiler),
                PS2_WHEEL_FFB="off", PS2_WINDOW_TITLE=TITLE, PS2_NO_LOG_COPY="1")
     if api == "software":
@@ -181,18 +186,36 @@ def warm(slot, command, compiler):
     print(f"{programs} vector programs ready", flush=True)
 
 
+def prepare_programs(slot, command, compiler):
+    """warm(), but the game is built already, so a preparation that fails must not stop the setup: the game compiles what is missing while it runs."""
+    try:
+        warm(slot, command, compiler)
+        return True
+    except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+        shutil.rmtree(slot / "vu", ignore_errors=True)  # may hold a half-written library
+        (slot / "vu").mkdir(exist_ok=True)
+        print(f"{error}\nThe vector programs could not be prepared. The setup goes on, and the game compiles them while you play, so it stutters at first", flush=True)
+        return False
+
+
 def warm_card(slot, command, compiler, api="auto"):
     """Let the graphics driver compile the game's shaders now. Otherwise it does so at the first start, behind a black window. The driver keeps them
     for later starts, if it has a cache; NVIDIA's on Linux keeps them apart by DISPLAY, so the environment stays as it is. Never a reason to fail."""
     progress(0.99, "Preparing the graphics card")
     env = environment(slot, compiler, api)
     env.update(SDL_VIDEODRIVER="dummy", SDL_AUDIODRIVER="dummy", PS2_NO_SDL_PICTURE="1")  # no window, but the card draws
+    if sys.platform == "darwin":
+        env["PS2_SDL_RENDERER"] = "1"  # SDL has no Metal window without a screen; the card's programs are made all the same
     log = slot / "warm-card.log"
     try:
         with tempfile.TemporaryDirectory(dir=slot, ignore_cleanup_errors=True) as temp, log.open("wb") as stream:
             together.run([*command, "--game-dir", temp, "--quick-dir", temp, "--no-record", "--misses", Path(temp) / "misses.txt", "--window",
                           "--frames", "2"], env=env, stdout=stream, stderr=subprocess.STDOUT, timeout=180)
-        ready = " on " in "".join(re.findall(r"^\[gpu\] .*", log.read_text(errors="replace"), re.M))
+        text = log.read_text(errors="replace")
+        if "using the software renderer" in text:
+            print(f"No graphics card with {'Metal' if sys.platform == 'darwin' else 'Direct3D 12 or Vulkan' if os.name == 'nt' else 'Vulkan'} could be used. The processor will draw the picture, which is too slow to play", flush=True)
+            return
+        ready = "stopped after 2 frames" in text and re.search(r"^\[gpu\] .* on (Vulkan|Direct3D 12|Metal)$", text, re.M) and "FAILED" not in text
     except (OSError, subprocess.SubprocessError):
         ready = False
     print("Graphics card ready" if ready else f"The graphics card was not prepared, so the first start can take longer; see {log}", flush=True)
@@ -270,7 +293,7 @@ def setup(args):
         raise RuntimeError("The game could not be built; the messages above say why")
     if (slot / "vu").exists():
         shutil.rmtree(slot / "vu")  # may hold a half-written library from an interrupted setup
-    warm(slot, runner_command(slot, info, image), compiler)
+    prepare_programs(slot, runner_command(slot, info, image), compiler)
     if args.api != "software":
         warm_card(slot, runner_command(slot, info, image), compiler, args.api)
     files = [slot / RUNNER, slot / "game" / program, *(slot / "build").glob("*.dll"), *(slot / "vu").glob("*" + LIB)]

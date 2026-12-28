@@ -15,15 +15,19 @@ import sys
 
 # Coverage of the known US program. A change here needs a reason, not a new number.
 EXPECTED = {"e3c2c19b5fdeeac9fb1f5a9b893346e7892e564796fa2f74fc40ae17a8ade594": (54, 2, 12772, 0)}
+# At the end of every picture the game reads back, for two views, whether the sun is hidden (8 x 5 depth values) and looks at the values in the next one.
+# The one function that looks at them, the first place in main memory, its size and the distance of the second, for patches/late-depth.patch:
+# the program need not wait for the graphics card at the read.
+LATE_DEPTH = {"e3c2c19b5fdeeac9fb1f5a9b893346e7892e564796fa2f74fc40ae17a8ade594": "1BBCA0,2451D0,A0,100"}
 
 
 def fingerprint(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def translate(tool, elf, output, entries=None):
+def translate(tool, elf, output, entries=None, late=None):
     shutil.rmtree(output, ignore_errors=True)
-    command = [tool, elf, "--out", output, *(["--entries", entries] if entries else [])]
+    command = [tool, elf, "--out", output, *(["--entries", entries] if entries else []), *(["--late-depth", late] if late else [])]
     report = subprocess.check_output([str(c) for c in command], text=True)
     print(report, end="", flush=True)
     rejected = re.search(r"rejected seeds (\d+)", report)
@@ -68,7 +72,7 @@ def main():
         addresses = {int(line, 16) for line in args.entries.read_text().split()} if args.entries else set()
     entries = args.game / "entries.txt"
     entries.write_text("".join(f"0x{pc:08X}\n" for pc in sorted(addresses)))
-    translate(args.translator, elf, staged, entries if addresses else None)
+    translate(args.translator, elf, staged, entries if addresses else None, LATE_DEPTH.get(fingerprint(elf)))
     registered = labels(staged)
     missing = ({struct.unpack_from("<I", elf.read_bytes(), 24)[0]} | addresses) - registered
     if missing:

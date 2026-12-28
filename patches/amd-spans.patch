@@ -1,0 +1,60 @@
+Exact tile lists for integrated AMD graphics too
+
+The lists by covered samples (z-sample-spans.patch) were compiled for Windows only and chosen only for integrated Intel graphics. Now every system
+has them, integrated AMD graphics such as those of handhelds take them as well, and PS2_NATIVE_SPANS=1 turns them on for any card.
+
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -5565,21 +5565,19 @@
+     // PS2_SHARP_2D: how upscaled 2D art (text, icons, menus) is filtered, see SHARP in gs.wgsl: 0 plain bilinear, 1 sharp (the
+     // default), 2 sharpest
+     if (const char *sharp = std::getenv("PS2_SHARP_2D")) g_sharp_2d = std::clamp<std::uint32_t>(static_cast<std::uint32_t>(std::atoi(sharp)), 0u, 2u);
+-#ifdef _WIN32
+     // Select once before starting the tile workers. The scale can change
+     // during a race, so each builder checks its current sample grid.
+     bool precise = false;
+-    if (!hw::enabled() && os::env("PS2_GS_SHADER").empty() && os::env("PS2_NATIVE_SPANS") != "0") {
++    if (!hw::enabled() && os::env("PS2_GS_SHADER").empty()) {
+         WGPUAdapterInfo info = WGPU_ADAPTER_INFO_INIT;
+-        if (wgpuAdapterGetInfo(g_adapter, &info) == WGPUStatus_Success) {
+-            precise = info.vendorID == 0x8086 && info.adapterType == WGPUAdapterType_IntegratedGPU &&
+-                      (info.backendType == WGPUBackendType_D3D12 || info.backendType == WGPUBackendType_Vulkan);
+-            wgpuAdapterInfoFreeMembers(info);
+-        }
++        const bool known = wgpuAdapterGetInfo(g_adapter, &info) == WGPUStatus_Success;
++        precise = tiles::want_sample_spans(os::env("PS2_NATIVE_SPANS"), known ? info.vendorID : 0,
++                                           known && info.adapterType == WGPUAdapterType_IntegratedGPU &&
++                                               (info.backendType == WGPUBackendType_D3D12 || info.backendType == WGPUBackendType_Vulkan));
++        if (known) wgpuAdapterInfoFreeMembers(info);
+     }
+     tiles::enable_sample_spans(precise);
+     if (precise) std::fprintf(stderr, "[gpu] Sample triangle spans at 1x and 2x (PS2_NATIVE_SPANS=0 disables)\n");
+-#endif
+     g_scale_edges = os::env("PS2_SCALE_EDGES") != "0";
+     g_copy_words = (1u << 20) * g_scale * g_scale;
+     if (const int tile = std::atoi(os::env("PS2_TILE").c_str()); tile == 4 || tile == 8 || tile == 16) g_tile = tile;
+--- a/runtime/src/gs/gpu/tiles.hpp
++++ b/runtime/src/gs/gpu/tiles.hpp
+@@ -13,6 +13,7 @@
+ // What the shape record holds that the lists need: word 1 (kind in the low byte: 0 triangle, 1 sprite, 2 line, 3 point), words 2 and 3 (the box,
+ // x | y << 16, first and last pixel), words 4 to 9 (the three corners) and word 10 (the reciprocal of twice the triangle's area), see draw() in gpu.cpp.
+ 
++#include <string_view>
+ #include <algorithm>
+ #include <atomic>
+ #include <cstddef>
+@@ -95,6 +96,14 @@
+ int strips();
+ // Call during device initialization with tile workers idle.
+ void enable_sample_spans(bool enabled);
++// Lists by the samples a triangle covers instead of the pixels it touches: shorter lists for the chip, more work for the processor that builds
++// them, the same picture. On by default where the chip is the weak part: integrated Intel and AMD graphics. PS2_NATIVE_SPANS: 0 off, 1 on.
++constexpr bool want_sample_spans(std::string_view set, std::uint32_t vendor, bool integrated) {
++    return set == "1" || (set != "0" && integrated && (vendor == 0x8086 || vendor == 0x1002));
++}
++static_assert(want_sample_spans("", 0x8086, true) && want_sample_spans("", 0x1002, true));    // integrated Intel, AMD
++static_assert(!want_sample_spans("", 0x1002, false) && !want_sample_spans("", 0x10de, false));  // graphics cards
++static_assert(want_sample_spans("1", 0x10de, false) && !want_sample_spans("0", 0x1002, true));  // the variable decides
+ 
+ // The lists of one batch, all in one array of `words` words. Without strips: a table of `tiles` entries (tile x | y << 16, then the offset of its
+ // list), a closing entry (0, the end of the last list), then the lists. With strips (S per tile): a table of `tiles` entries of S + 2 words

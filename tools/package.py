@@ -17,7 +17,7 @@ import backend
 from build import ROOT, run
 from desktop import ROUTES, TITLE, digest
 
-NEXT = "0.1.3"  # the only place that names the version
+NEXT = "1.0.0"  # the only place that names the version
 # A release build asks for this version by name (RELEASE_VERSION, set by a manual start of the workflow). Every other build says -dev.
 VERSION = NEXT if os.environ.get("RELEASE_VERSION") else NEXT + "-dev"
 if os.environ.get("RELEASE_VERSION") not in (None, "", NEXT):
@@ -143,6 +143,9 @@ def windows(stage, app, output):
     check = subprocess.run([program, "--inspect-disc", "--disc", disc], capture_output=True, text=True)
     if not check.returncode or "SLUS_207.21;1, version 1.00. Expected" not in check.stderr:
         raise RuntimeError(f"The Windows program did not say which disc it found: {check}")
+    disc.write_bytes(plain())
+    from check_start import check_exe
+    check_exe(program, disc, compiler)
     print(f"{program.name}: recognises the game wherever SYSTEM.CNF lies, and names another disc", flush=True)
     return [program, bundle]
 

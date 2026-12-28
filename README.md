@@ -17,8 +17,8 @@ for the MIT runtime and adaptations (see `LICENSE` and `patches/LICENSE`).
 An independent port of *Rumble Racing* (Electronic Arts, 2001) for PlayStation 2. It compiles the game on your computer from your own
 disc and runs it in a window. It works with the US disc `SLUS-20174`, version 1.00, only.
 
-Files are on the [Releases](https://github.com/PipeKnight/rumble-racing/releases) page; [0.1.2](docs/RELEASE-0.1.2.md) also sets the game up
-on Linux systems without build tools, such as SteamOS, and asks less of the processor. **I have not played the port by hand yet**; two
+Files are on the [Releases](https://github.com/PipeKnight/rumble-racing/releases) page; the current version is
+[1.0.0](docs/RELEASE-1.0.0.md). **I have not played the port by hand yet**; two
 players have reported on version 0.1.0. The table below says what was tested and how.
 
 No game data is included. You need an image of your own disc: `.iso`, or `.bin` and `.mdf` with raw CD sectors.
@@ -40,6 +40,9 @@ the RecompLauncher profile covers.
 
 ## Download and play
 
+The game needs a graphics card with Direct3D 12 or Vulkan. On Windows, Intel graphics of the 4th Core generation (2013, such as HD Graphics 4400) and older have neither. There the game should start from
+1.0.0 on, but the processor has to draw the picture, and that is too slow to play.
+
 | System | File | Needed first |
 | --- | --- | --- |
 | Windows x64 | `RumbleRacing-Windows-x64.exe`, or `RumbleRacing-Easy-Setup-Windows-x64.zip` for RecompLauncher | nothing; the first start downloads the build tools |
@@ -55,6 +58,9 @@ quick saves and logs are kept in the data folder: `%LOCALAPPDATA%\RumbleRacingRe
 `~/Library/Application Support/RumbleRacingRecomp`.
 
 - **F1**, or Select and Start together, opens the menu: quick saves, picture, resolution, keys, quit.
+- **Keyboard:** W accelerates, S brakes and reverses, A and D or the arrow keys steer, Space with a direction does stunts in the air, Q and E use the power-ups, B looks
+  back, C changes the view, R puts the car back on the track, H or the up arrow is the horn and Escape pauses. In the menus the arrow keys move, Enter chooses and
+  Backspace goes back. These keys are new in 1.0.0; a `keys.ini` with changed keys stays as it is.
 - In the game's Configuration 1 Cross accelerates, Square brakes, L1 and L2 use the power-ups, R2 with a direction does stunts in the air
   and Select puts the car back on the track.
 - A new memory card has to be formatted once: Game Options, Load and Save, Memory Card (PS2), then Yes. The questions about saving start on No.
@@ -94,7 +100,8 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
 ## Sources
 
 - `patches/test-driver.patch` comes from the Enthusia project.
-- Shared fixes in `patches/` from the sister projects Wangan Midnight (`load-pads`), The Fast and the Furious (`held-textures`,
+- Shared fixes in `patches/` from the sister projects Enthusia (`late-depth`, `slow-seconds`, `no-software-card` and the check that goes with it), WRC: Rally Evolved (`start-hint`, and most of `driving-keys`), Wangan Midnight
+  (`no-software-card` in its corrected form, `prepare_programs()` in `tools/desktop.py`, the EXE's way to leave its console, `load-pads` and the `PS2_PAD_EMPTY` setting in `pad-ports`), The Fast and the Furious (`held-textures`,
   `live-sse41`, `vif-in-place`, `no-sdl-picture` and the `--simd` choice), Kaido Battle 2 (`build-simd`, `vu-xgkick-delay`, and `warm_card()` in `tools/desktop.py`),
   Battle Gear 3 (the disc check in `packaging/Launcher.cs`, the `vu0-` patches and `tools/vu0.py`, `sound-driver`, `silent-clock`, the latter in the form of Initial D Special Stage, and the textures in `host-uploads`), Enthusia
   (`fullscreen-guard` and the rule for the runtime files in `tools/package.py`), Racing Battle (`exact-lines`, `host-uploads`), Bomberman Kart (`texel-rounding`, `state-version-message`), WRC 3 (`gif-path3`, the `iop-` and `gs-clut-`

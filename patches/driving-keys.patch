@@ -1,0 +1,313 @@
+Default keys for driving
+
+The old default keys came from an action game: the throttle was on Space, the brake on B and the left mouse button, "back" in the menus on Z and the
+right one. Now W A S D drive, Space with a direction does the stunts, Q and E use the power-ups, B looks back, C changes the view, R puts the car
+back on the road, H is the horn, Enter chooses, Backspace goes back and Esc pauses. The arrow keys stay on the D-pad, for the menus and for steering.
+The game takes the throttle and the brake from the right stick, too, and does not use that stick in its menus. Nothing is on the mouse.
+
+An existing keys.ini gets the new keys only when all its keys are still the old defaults. A file with a single changed key stays as it is, and a line
+that is missing there still means the old key. The program notes this in the last line of the file.
+
+When a key is taken from two buttons at once, no other key moves in its place.
+
+From my WRC: Rally Evolved port (e4bf165); the layout, the names in the menu and their tests are this game's.
+
+Test: ps2padtest.
+
+diff --git a/host/keymap.cpp b/host/keymap.cpp
+index f82200f..3801884 100644
+--- a/host/keymap.cpp
++++ b/host/keymap.cpp
+@@ -25,11 +25,11 @@ constexpr Info kInfo[ActionCount] = {
+     {"dpad_down", ""},
+     {"dpad_left", ""},
+     {"dpad_right", ""},
+-    {"left_up", "left stick directions (left and right steer in the standard racing layout)"},
++    {"left_up", "left stick directions (left and right steer, too)"},
+     {"left_down", ""},
+     {"left_left", ""},
+     {"left_right", ""},
+-    {"right_up", "right stick directions"},
++    {"right_up", "right stick directions (up is the throttle, down the brake and reverse; one key may stand in several lines)"},
+     {"right_down", ""},
+     {"right_left", ""},
+     {"right_right", ""},
+@@ -52,6 +52,7 @@ constexpr Info kInfo[ActionCount] = {
+ };
+ 
+ constexpr int kScancodes = SDL_NUM_SCANCODES;
++constexpr const char *kLayoutMark = "# layout: driving keys (this line tells the program that the keys above are not the old ones)";
+ 
+ std::string squash(const std::string &text) {
+     std::string out;
+@@ -176,7 +177,8 @@ bool is_reserved(int input) {
+     return input == SDL_SCANCODE_F1 || input == SDL_SCANCODE_F2 || input == SDL_SCANCODE_F5 || input == SDL_SCANCODE_F8 || input == SDL_SCANCODE_F9 || input == SDL_SCANCODE_F11;
+ }
+ 
+-Config defaults() {
++// the layout of the versions before the driving layout
++Config old_defaults() {
+     Config c;
+     const auto set = [&](Action a, std::vector<int> inputs) { c.inputs[a] = std::move(inputs); };
+     set(DpadUp, {SDL_SCANCODE_UP}), set(DpadDown, {SDL_SCANCODE_DOWN}), set(DpadLeft, {SDL_SCANCODE_LEFT}), set(DpadRight, {SDL_SCANCODE_RIGHT});
+@@ -201,6 +203,27 @@ Config defaults() {
+     return c;
+ }
+ 
++// The driving layout: W A S D drive. The game also takes the throttle and the brake from the right stick, which does nothing in its menus, so W never
++// chooses anything there; the left stick on the same keys turns the car in the air. The arrow keys are the D-pad: menus and steering. Up is the
++// game's horn, so it cannot be the throttle as well.
++Config defaults() {
++    Config c;
++    const auto set = [&](Action a, std::vector<int> inputs) { c.inputs[a] = std::move(inputs); };
++    set(DpadUp, {SDL_SCANCODE_UP, SDL_SCANCODE_H}), set(DpadDown, {SDL_SCANCODE_DOWN}), set(DpadLeft, {SDL_SCANCODE_LEFT}), set(DpadRight, {SDL_SCANCODE_RIGHT});
++    set(LeftUp, {SDL_SCANCODE_W}), set(LeftDown, {SDL_SCANCODE_S}), set(LeftLeft, {SDL_SCANCODE_A}), set(LeftRight, {SDL_SCANCODE_D});
++    set(RightUp, {SDL_SCANCODE_W}), set(RightDown, {SDL_SCANCODE_S});
++    set(Cross, {SDL_SCANCODE_RETURN, SDL_SCANCODE_KP_ENTER});
++    set(Circle, {SDL_SCANCODE_X});
++    set(Square, {SDL_SCANCODE_LCTRL});
++    set(Triangle, {SDL_SCANCODE_C, SDL_SCANCODE_BACKSPACE});
++    set(L1, {SDL_SCANCODE_Q}), set(L2, {SDL_SCANCODE_E});
++    set(R1, {SDL_SCANCODE_B}), set(R2, {SDL_SCANCODE_SPACE});
++    set(L3, {SDL_SCANCODE_Z}), set(R3, {SDL_SCANCODE_V});
++    set(Start, {SDL_SCANCODE_ESCAPE, SDL_SCANCODE_P});
++    set(Select, {SDL_SCANCODE_R, SDL_SCANCODE_TAB});
++    return c;
++}
++
+ std::string input_name(int input) {
+     switch (input) {
+     case kMouseLeft: return "Left Mouse";
+@@ -444,6 +467,7 @@ std::string default_file_text() {
+         "# itself. Used when the game starts. PS2_PACE, when it is set, wins over this line. When the log's last [pace] line says the game\n"
+         "# copies its pictures into one buffer, write 'copy' after the number (pace = 30 copy).\n"
+         "# pace = 30\n";
++    t += "\n" + std::string(kLayoutMark) + "\n";
+     return t;
+ }
+ 
+@@ -480,9 +504,9 @@ std::string card_text(const Config &c) {
+ 
+ const char *action_label(int action) {
+     static const char *const labels[kChangeableCount] = {
+-        "D-pad Up", "D-pad Down", "D-pad Left", "D-pad Right", "Left stick Up", "Left stick Down", "Left stick Left", "Left stick Right",
+-        "Right stick Up", "Right stick Down", "Right stick Left", "Right stick Right", "Cross", "Circle", "Square", "Triangle",
+-        "L1", "R1", "L2", "R2", "L3", "R3", "Start", "Select", "Mirror to right stick", "L3 + R3"};
++        "D-pad Up (horn)", "D-pad Down", "D-pad Left", "D-pad Right", "Left stick Up", "Left stick Down", "Steer left (LS)", "Steer right (LS)",
++        "Gas (RS Up)", "Brake (RS Down)", "Right stick Left", "Right stick Right", "Cross (gas, OK)", "Circle (brake)", "Square (brake)", "Triangle (view, back)",
++        "L1 (power-up 1)", "R1 (look back)", "L2 (power-up 2)", "R2 (stunt)", "L3", "R3", "Start (pause)", "Select (back to road)", "Mirror to right stick", "L3 + R3"};
+     return action >= 0 && action < kChangeableCount ? labels[action] : action_name(action);
+ }
+ 
+@@ -522,8 +546,15 @@ bool assign_input(Config &config, int action, int input, std::vector<int> &chang
+     }
+     // what moves to the other button: the keys this line had (without the one it takes)
+     std::vector<int> moved;
+-    for (int k : old)
+-        if (k != input) moved.push_back(k);
++    int holders = 0;  // the other buttons with this key; the keys can only move to one of them
++    for (int other = 0; other < ActionCount; ++other)
++        if (other != action && std::find(config.inputs[other].begin(), config.inputs[other].end(), input) != config.inputs[other].end()) ++holders;
++    for (int k : old) {
++        bool elsewhere = k == input || holders > 1;  // a key that still works another button stays there alone
++        for (int other = 0; other < ActionCount; ++other)
++            if (other != action && std::find(config.inputs[other].begin(), config.inputs[other].end(), k) != config.inputs[other].end()) elsewhere = true;
++        if (!elsewhere) moved.push_back(k);
++    }
+     config.inputs[action] = {input};
+     changed.push_back(action);
+     std::string swapped;
+@@ -545,6 +576,26 @@ bool assign_input(Config &config, int action, int input, std::vector<int> &chang
+     return true;
+ }
+ 
++bool renew_defaults(std::string &text, Config &base) {
++    base = defaults();
++    if (text.find(kLayoutMark) != std::string::npos) return false;
++    // A file of an older version: a line that is missing there means the old key.
++    const Config old = old_defaults(), now = defaults();
++    Config held = old;
++    std::vector<std::string> problems;
++    parse(text, held, problems);
++    for (int a = 0; a < ActionCount; ++a)
++        if (held.inputs[a] != old.inputs[a]) {
++            base = old;
++            return false;
++        }
++    for (int a = 0; a < ActionCount; ++a)
++        if (now.inputs[a] != old.inputs[a]) text = with_inputs(text, a, now.inputs[a]);
++    if (!text.empty() && text.back() != '\n') text += '\n';
++    text += std::string(kLayoutMark) + "\n";
++    return true;
++}
++
+ void restore_default_inputs(Config &config, std::vector<int> &changed) {
+     changed.clear();
+     const Config d = defaults();
+diff --git a/host/keymap.hpp b/host/keymap.hpp
+index bebddbb..9e49412 100644
+--- a/host/keymap.hpp
++++ b/host/keymap.hpp
+@@ -84,6 +84,10 @@ bool assign_input(Config &config, int action, int input, std::vector<int> &chang
+ // The keys of the controller's buttons, roll and rage back to the defaults (the mouse and picture lines are not touched). `changed` as above.
+ void restore_default_inputs(Config &config, std::vector<int> &changed);
+ Config defaults();
++Config old_defaults();  // of the versions before the driving layout
++// For the text of a key file from an older version: when all its keys are still the old defaults, they are replaced by the new ones and true
++// comes back. Otherwise nothing changes. `base` is what a line that is missing in the file stands for.
++bool renew_defaults(std::string &text, Config &base);
+ 
+ // Reads the text of a key file on top of `config` (which starts as defaults()). Every problem becomes a line in `problems`; the
+ // line it is about is ignored, the rest still counts.
+diff --git a/host/pad_test.cpp b/host/pad_test.cpp
+index b41aba4..da3c8d2 100644
+--- a/host/pad_test.cpp
++++ b/host/pad_test.cpp
+@@ -14,6 +14,7 @@
+ #include <SDL.h>
+ #include "ps2/os.hpp"
+ #include "wheel.hpp"
++#include "keymap.hpp"
+ #include "start_hint.hpp"
+ #include "pad_ports.hpp"
+ 
+@@ -329,12 +330,12 @@ void test_ports() {
+     unplug(0), plug(0), pump();
+     check(on(0), "a break shorter than one picture is not shown to the game");
+     drives(0, 0), out(0), later();
+-    tt_test_keys[SDL_SCANCODE_Z] = 1, pump();
++    tt_test_keys[SDL_SCANCODE_C] = 1, pump();
+     check(buttons(poll_state(0)) == 0x1000, "a moment later the keyboard has port 1");
+-    tt_test_keys[SDL_SCANCODE_Z] = 0, pump();
++    tt_test_keys[SDL_SCANCODE_C] = 0, pump();
+     in(0), drives(0, 0);
+-    tt_test_keys[SDL_SCANCODE_Z] = 1, pump();
+-    tt_test_keys[SDL_SCANCODE_Z] = 0, pump();
++    tt_test_keys[SDL_SCANCODE_C] = 1, pump();
++    tt_test_keys[SDL_SCANCODE_C] = 0, pump();
+     out(0);
+     check(on(0), "player 1 used the keyboard last: a controller that goes to sleep does not empty the port");
+     in(0), drives(0, 0);
+@@ -410,6 +411,65 @@ void unplug_unknown(SDL_Joystick *j) {
+     pump();
+ }
+ 
++// the driving layout, and that it replaces the old default keys only where nobody has changed them
++void test_key_layout() {
++    using namespace keymap;
++    std::string fresh = default_file_text();
++    Config base;
++    check(!renew_defaults(fresh, base) && base.inputs[Circle] == defaults().inputs[Circle], "a new file is left alone");
++    Config read = defaults();
++    std::vector<std::string> problems;
++    parse(fresh, read, problems);
++    bool same = problems.empty();
++    for (int a = 0; a < ActionCount; ++a) same = same && read.inputs[a] == defaults().inputs[a];
++    check(same, "the written file gives the default keys back");
++
++    std::string old = "# my notes\nmix_headroom_db = 3\n";
++    for (int a = 0; a < ActionCount; ++a) old = with_inputs(old, a, old_defaults().inputs[a]);
++    std::string text = old;
++    check(renew_defaults(text, base), "the old default keys are replaced");
++    read = base, problems.clear();
++    parse(text, read, problems);
++    same = problems.empty() && read.headroom_db == 3 && text.find("# my notes") != std::string::npos;
++    for (int a = 0; a < ActionCount; ++a) same = same && read.inputs[a] == defaults().inputs[a];
++    check(same, "by the new ones, and the other lines stay");
++    std::string again = text;
++    check(!renew_defaults(again, base) && again == text, "once only");
++
++    text = with_inputs(old, Square, {SDL_SCANCODE_N});
++    again = text;
++    check(!renew_defaults(again, base) && again == text && base.inputs[Cross] == old_defaults().inputs[Cross], "a file with one changed key is not touched");
++    text = "square = N\n";
++    check(!renew_defaults(text, base) && base.inputs[L1] == old_defaults().inputs[L1], "a line missing in a changed file still means the old key");
++    text.clear();
++    check(renew_defaults(text, base), "a file without keys gets the new ones");
++
++    Config c = defaults();
++    std::vector<int> changed;
++    std::string message;
++    assign_input(c, Triangle, SDL_SCANCODE_W, changed, message);
++    check(c.inputs[Triangle] == std::vector<int>{SDL_SCANCODE_W} && c.inputs[LeftUp].empty() && c.inputs[RightUp].empty(),
++          "a key taken from two buttons goes, and nothing odd comes in its place");
++    c = defaults();
++    assign_input(c, L1, SDL_SCANCODE_E, changed, message);
++    check(c.inputs[L1] == std::vector<int>{SDL_SCANCODE_E} && c.inputs[L2] == std::vector<int>{SDL_SCANCODE_Q}, "two buttons still swap their keys");
++
++    // through the pad protocol: the bytes are [3], [4] buttons, [5] right x, [6] right y, [7] left x, [8] left y
++    const auto held = [](SDL_Scancode k) {
++        tt_test_keys[k] = 1, pump();
++        const auto state = poll_state(0);
++        tt_test_keys[k] = 0, pump();
++        poll_state(0);
++        return state;
++    };
++    const auto w = held(SDL_SCANCODE_W), s = held(SDL_SCANCODE_S), a = held(SDL_SCANCODE_A), up = held(SDL_SCANCODE_UP), space = held(SDL_SCANCODE_SPACE);
++    check(!buttons(w) && w[6] == 0 && w[8] == 0, "W: the throttle, nothing that a menu takes for a choice");
++    check(!buttons(s) && s[6] == 255 && s[8] == 255, "S: the brake");
++    check(!buttons(a) && a[7] == 0, "A steers");
++    check(buttons(up) == 1u << 4 && up[6] == 128, "up: the D-pad only");
++    check(buttons(space) == 1u << 9, "Space: R2");
++}
++
+ // the note at the start that says how to leave the game
+ void test_start_hint() {
+     const auto shown = [](int pictures, bool wanted, int menu_at, int other_until) {
+@@ -520,7 +580,7 @@ int main() {
+     }
+ 
+     set_up_pad(0);
+-    tt_test_keys[SDL_SCANCODE_B] = tt_test_keys[SDL_SCANCODE_A] = 1;
++    tt_test_keys[SDL_SCANCODE_LCTRL] = tt_test_keys[SDL_SCANCODE_A] = 1;
+     pump();
+     const auto brake = poll_state(0);
+     check(buttons(brake) == 0x8000 && brake[16] == 255 && brake[7] < 128, "keyboard brake and steering");
+@@ -536,16 +596,16 @@ int main() {
+     check(!buttons(lost) && !lost[16] && lost[7] == 128, "focus loss releases brake and steering");
+     focus(SDL_WINDOWEVENT_FOCUS_GAINED);
+     check(!buttons(poll_state(0)), "held brake stays blocked on refocus");
+-    tt_test_keys[SDL_SCANCODE_B] = tt_test_keys[SDL_SCANCODE_A] = 0;
++    tt_test_keys[SDL_SCANCODE_LCTRL] = tt_test_keys[SDL_SCANCODE_A] = 0;
+     pump();
+-    tt_test_keys[SDL_SCANCODE_SPACE] = 1;
++    tt_test_keys[SDL_SCANCODE_RETURN] = 1;
+     pump();
+     check(buttons(poll_state(0)) == 0x4000 && poll_state(0)[15] == 255, "keyboard throttle after release");
+-    tt_test_keys[SDL_SCANCODE_SPACE] = 0;
+-    tt_test_keys[SDL_SCANCODE_Z] = 1;
++    tt_test_keys[SDL_SCANCODE_RETURN] = 0;
++    tt_test_keys[SDL_SCANCODE_C] = 1;
+     pump();
+     check(buttons(poll_state(0)) == 0x1000, "keyboard triangle");
+-    tt_test_keys[SDL_SCANCODE_Z] = 0;
++    tt_test_keys[SDL_SCANCODE_C] = 0;
+     pump();
+     std::printf("controller A plugged in\n");
+     plug(0);
+@@ -818,6 +878,7 @@ int main() {
+         test_unknown_pads(profile.empty() || profile == "classic");
+     }
+     test_ports();
++    test_key_layout();
+     test_start_hint();
+     std::printf("pad test: %d checks, %d failed\n", g_checks, g_failed);
+     SDL_Quit();
+diff --git a/host/window.cpp b/host/window.cpp
+index b3efe5a..6573010 100644
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -662,6 +662,13 @@ void load_keys() {
+     }
+     keymap::Config config = keymap::defaults();
+     std::vector<std::string> problems;
++    if (have && keymap::renew_defaults(text, config)) {
++        if (std::FILE *out = ps2::os::open(g_keys_path, "wb")) {
++            std::fwrite(text.data(), 1, text.size(), out);
++            std::fclose(out);
++        }
++        std::fprintf(stderr, "[keys] the old default keys were unchanged: replaced by the driving layout\n");
++    }
+     if (have) keymap::parse(text, config, problems);
+     for (const std::string &p : problems) std::fprintf(stderr, "[keys] %s, %s\n", g_keys_path.c_str(), p.c_str());
+     g_keys = config;

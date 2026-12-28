@@ -1,15 +1,18 @@
 """Play RecompLauncher's part with a package of this system: run the profile's setup step and start the game with every setting.
 
-Needs the player's disc image. Uses SDL's dummy screen and the software renderer; says nothing about picture, sound or controllers."""
+Needs the player's disc image. Uses SDL's dummy screen and the software renderer; says nothing about picture, sound or controllers.
+On an X screen it also looks whether Play opens the game's window and no other."""
 import argparse
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # the portable Python does not add it
+from check_start import watch, x_shown
 from package import PROFILE
 
 
@@ -57,6 +60,12 @@ def main():
             assert not result.returncode and f"stopped after {args.frames} frames" in text, (choice, result.stdout[-1500:], text[-1500:])
             cards.update(re.findall(r"card in slot 1: (.+\.ps2)", text))
             print(f"start: {setting['id']} = {choice['label']}: ok", flush=True)
+    if os.environ.get("DISPLAY") and shutil.which("xwininfo"):
+        env = {k: v for k, v in os.environ.items() if k != "SDL_VIDEODRIVER"}
+        seen, code, said = watch([args.program.resolve(), *fill(profile["start"]["args"]), "--api", "software", "--frames", str(args.frames)], x_shown,
+                                 env=dict(env, SDL_AUDIODRIVER="dummy"))
+        assert not code and seen and all(title.startswith("Rumble Racing") for title in seen), (code, seen, said)  # SDL may make the game's window twice
+        print(f"play: opens the game and no other window; first and last look in seconds: {seen}")
     saves = [Path(s) for s in fill(profile["saves"])]
     assert cards == {str(saves[0])}, cards
     assert (data / "keys.ini") in saves and (data / "keys.ini").is_file()

@@ -122,3 +122,4 @@ driving-keys.patch
 thread-data-16.patch
 page-shifts.patch
 helper-wait.patch
+drawing-uploads.patch

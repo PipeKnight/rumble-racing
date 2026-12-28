@@ -1,0 +1,75 @@
+Slow uploads end without the submit thread, too
+
+host-uploads.patch changes to another way of uploading when the graphics driver writes a frame's data at a few MB a second. Only the submit thread did
+that for the frame's data. With the submit thread off (PS2_GPU_SUBMIT_THREAD=0) the game stayed at about one picture a second until it was started again,
+and PS2_GPU_HOST_UPLOADS=1 changed nothing for this data. Now the drawing thread times its own uploads by the same rule and changes in the same way.
+
+The way with the submit thread is as before. The change of way exists on Linux with Vulkan only, as in host-uploads.patch.
+
+PS2_TEST_SLOW_UPLOADS=<n> now slows these uploads without the submit thread, too.
+
+Test: ps2uploadtest; a race with slow uploads, the submit thread off, every picture and the quick save compared.
+
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+index d0f6955..1d58c02 100644
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -3543,7 +3543,7 @@ void query_mapped(WGPUMapAsyncStatus status, WGPUStringView, void *, void *) {
+ // back without the kernel's memory type tracking, and the copy of a frame's data (5 MB) fell from 1.2 GB/s to 2.3 MB/s: 0.3 pictures a second until
+ // the game was restarted. A buffer for reading back lies in cached memory of the computer, so the copies go through a few of those
+ // instead. That needs MappablePrimaryBuffers, as such a buffer is otherwise only a copy target. The memory is coherent (the library asks for it),
+-// so writing through the mapping is safe. The submit thread times its own uploads and changes over when uploads in a row
++// so writing through the mapping is safe. The thread that writes the frame's data times its uploads and changes over when uploads in a row
+ // or within a second have lost too much time (slow_uploads.hpp), so nothing changes where the usual way works or only hiccups. PS2_GPU_HOST_UPLOADS=0 never changes over, 1 starts this way.
+ WGPUBuffer make_buffer(std::uint64_t size, WGPUBufferUsage usage);
+ namespace host_uploads {
+@@ -3558,7 +3558,7 @@ struct Pieces { Piece of[kPieces]; };
+ std::atomic<bool> g_ready{false};                        // the device can do it (set when it is opened)
+ std::atomic<bool> g_on{false};                 // uploads go this way
+ std::atomic<std::uint64_t> g_jobs{0}, g_bytes{0}, g_direct{0};  // for stats(): uploads made here, their bytes, and those that took the old way
+-SlowUploads g_slow, g_slow_textures;           // of the submit thread and of the drawing thread
++SlowUploads g_slow, g_slow_textures;           // of the frame's data (submit thread, or drawing thread without it) and of the textures (drawing thread)
+ Pieces *g_pieces = nullptr;                    // of the submit thread. Never freed: it may run until the program ends
+ Pieces *g_later_pieces = nullptr;              // of the drawing thread, for later()
+ std::atomic<std::uint64_t> g_later{0}, g_later_bytes{0}, g_later_direct{0}, g_later_full{0};  // for stats(): the same for later(), and pieces that filled up within a picture
+@@ -3631,8 +3631,21 @@ WGPUCommandBuffer copy(const Part *parts, std::size_t count, Piece *&piece) {
+     return cmd;
+ }
+ 
++// The same for the drawing thread when it writes the frame's data itself (no submit thread): the copies are submitted at once, where
++// wgpuQueueWriteBuffer would have put them. The submit thread is idle then (submit() has waited for its last job), so its pieces can be used. False when the
++// data has to go the usual way.
++bool write_now(const Part *parts, std::size_t count) {
++    Piece *piece = nullptr;
++    const WGPUCommandBuffer cmd = copy(parts, count, piece);
++    if (!cmd) return false;
++    wgpuQueueSubmit(g_queue, 1, &cmd);
++    wgpuCommandBufferRelease(cmd);
++    map(*piece);
++    return true;
++}
++
+ // Times one upload that went the usual way and changes over when they have become too slow. Each thread judges its own: the time
+-// one of them loses is only a gap for the other. PS2_TEST_SLOW_UPLOADS=N[,K] (submit thread) and PS2_TEST_SLOW_TEXTURES=N[,K] (drawing thread) slow the
++// one of them loses is only a gap for the other. PS2_TEST_SLOW_UPLOADS=N[,K] (the frame's data) and PS2_TEST_SLOW_TEXTURES=N[,K] (drawing thread) slow the
+ // uploads from the N-th on (every K-th of them) to the 2.3 MB/s of the fault, to test the change without it.
+ struct Watch {
+     SlowUploads &slow;
+@@ -4229,8 +4242,15 @@ void submit(WGPUTextureView present_view = nullptr, ReadbackCopy *copy) {
+     const bool post_blit = post::g_blit_pending && post_writes && present_view;
+     if (!post_blit) write_blit();  // first, as present() did before
+     if (!post_writes) {
+-        upload_data();
+-        wt::write(g_queue, g_params, 0, g_param_records.data(), g_param_records.size() * kParamStride);
++        const host_uploads::Part parts[] = {{g_data, 0, g_arena.data(), g_arena.size() * 4},
++                                            {g_data, g_arena.size() * 4, g_shapes.words.data(), g_shapes.begin * 4},
++                                            {g_params, 0, g_param_records.data(), g_param_records.size() * kParamStride}};
++        if (!host_uploads::write_now(parts, 3)) {
++            const auto start = std::chrono::steady_clock::now();
++            upload_data();
++            wt::write(g_queue, g_params, 0, g_param_records.data(), g_param_records.size() * kParamStride);
++            host_uploads::g_watch.add(static_cast<double>((g_arena.size() + g_shapes.begin) * 4 + g_param_records.size() * kParamStride), start);
++        }
+     }
+     if (g_query_ready) {
+         wt::Scope s(wt::kCopy);

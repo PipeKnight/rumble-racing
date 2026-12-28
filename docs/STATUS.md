@@ -32,8 +32,8 @@ The same pictures:
 - Linux against 1.0.0, a race start at 1x, 2x and 4x, helpers off, on, the tile helper alone, a helper that starts late, slow uploads: every picture is the same (12,881), and so are the quick saves made in the race.
 - The Windows program under Wine with Vulkan against 1.0.0 on Linux, 1x and 2x: 6,173 pictures and all quick saves the same.
 - A few runs with the hand-over helper off, of the new build and of 1.0.0, hit a fault of the NVIDIA driver on this machine: about a second for each picture. They were stopped; the pictures they had finished were the same.
-  A sample in such a run found 94 % of the time in one memory copy, the frame's data on its way to the card. The program changes to another way of uploading when that happens, but only the hand-over helper does it.
-  With `PS2_GPU_SUBMIT_THREAD=0` it never happens, and `PS2_GPU_HOST_UPLOADS=1` does not help either. On Linux the helper is on, so players are protected.
+  A sample in such a run found 94 % of the time in one memory copy, the frame's data on its way to the card. The program changes to another way of uploading when that happens, but in 1.0.0 only the hand-over helper does it.
+  On Linux it is on by default. For players who turn it off, see the next section.
 - Thread checker (ThreadSanitizer): 120 frames of a race with both helpers, and the tile test at 1x with 235 batches built on the helper: no warning. The tile test at 2x did not finish in its time.
 - The graphics card taken away in a race: the game ends by itself with a crash report, with and without the helpers (the whole runs took 7 to 12 seconds). It does not stand still, and it does not recover.
 
@@ -43,6 +43,14 @@ Windows PC: Direct3D 12 on NVIDIA, AMD and Intel; full screen, Alt+Tab, resizing
 Tried and left out: triangles that cover no pixel. A fifth of all triangles are like that. An exact test found the small ones, two thirds of them, without changing a picture, but the drawing thread got only 0.5 to 0.8 % shorter.
 
 What is left in the drawing thread without helpers at 1x: copying the frame's data for the card (17 %, two thirds of it are the 112 bytes of each triangle), and the tile lists (12 %). Smaller triangle records would be the next step.
+
+## 2026-12-29 · Slow uploads end without the hand-over helper, too
+
+For the next version, not released. `drawing-uploads.patch`: with `PS2_GPU_SUBMIT_THREAD=0` the drawing thread now watches its own uploads and changes to the other way by the same rule as the helper. On Linux with Vulkan only, as before.
+
+- Uploads slowed on purpose to the speed of the fault, from the third or the hundredth picture on, helper off: it changes after two slow uploads, about 0.7 to 1.8 seconds lost, and goes on at full speed.
+- A race start at 1x and 2x with the helper off, on and in between, with and without slow uploads: 9,600 pictures and all quick saves the same as with 1.0.0.
+- **Not seen with the real fault**: it did not come in 104 starts, 52 of each version, with the helper off. In the evening before it had come once in 24. The card's 256 MB window for uploads was filled with 67 to 201 MB by all programs together before these starts.
 
 ## 2026-12-27 · The finished files of 1.0.0
 

@@ -140,7 +140,8 @@ def installed(slot):
 
 # Drawing switches a player may set to 0 or 1 to compare speed; the picture stays the same. PS2_GPU_TRUSTED=1 leaves out the graphics library's run-time
 # checks in the draw program (on by itself only for Intel on Windows), PS2_NATIVE_SPANS builds exact tile lists (on for integrated Intel and AMD).
-SWITCHES = "PS2_GPU_TRUSTED", "PS2_NATIVE_SPANS"
+# PS2_TILE_THREAD and PS2_GPU_SUBMIT_THREAD give parts of the drawing thread's work to two helper threads (on for Linux).
+SWITCHES = "PS2_GPU_TRUSTED", "PS2_NATIVE_SPANS", "PS2_TILE_THREAD", "PS2_GPU_SUBMIT_THREAD"
 
 
 def environment(slot, compiler, api="auto"):

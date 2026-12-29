@@ -102,6 +102,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   `old-compiler-last` comes from WRC: Rally Evolved.
   `vu1-processor-cleanup` comes from Racing Battle and `vu1-add-immediate-guard` from WRC 3.
   `start-hint-picture` comes from Bomberman Kart.
+  `programs-later` and `dxc-cache` come from The Fast and the Furious.
   The way the memory card is written (`z-card-write`) comes from WRC: Rally Evolved.
   `strip-blocks`, `setup-pixels` and `draw-shortcuts` come from WRC 3, WRC 4 and The Fast and the Furious, with a fault found and a test written in Enthusia.
 - The button layouts of controllers that SDL does not know come from the community's [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB)

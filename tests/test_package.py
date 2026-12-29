@@ -156,6 +156,11 @@ class Player(unittest.TestCase):
                     kernel.SetStdHandle(number, before)
                 log.seek(0)
                 self.assertEqual(log.read().split(), [b"started", b"''"])
+    def test_the_setup_prepares_every_resolution(self):
+        import desktop
+        with tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(io.StringIO()):
+            desktop.warm_card(Path(temp), [sys.executable, "-c", "import os; print('resolutions', os.environ.get('PS2_PREWARM_STANDARD'))"], "clang++")
+            self.assertIn("resolutions 1", (Path(temp) / "warm-card.log").read_text())
 
     def test_play_opens_the_game(self):
         """RecompLauncher's "Straight to Game". True only while the start never builds or asks; tools/check_start.py looks at the windows."""

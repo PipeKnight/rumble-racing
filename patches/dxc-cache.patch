@@ -1,0 +1,617 @@
+Keep the finished Direct3D 12 shaders on disk (Windows with DXC)
+
+Under Direct3D 12 the graphics library (wgpu 29) turns every shader into HLSL and has it compiled by Microsoft's DXC, in every process anew: 0.8 to
+5.8 s for each resolution in players' logs. The driver's own cache comes after that and cannot save it. wgpu has a cache only for Vulkan.
+
+wgpu loads the compiler from a path we give it and asks it for DxcCreateInstance. ps2run.exe now has a function of that name and gives its own path, so
+it stands between the two and keeps each finished shader as a file in "shaders-dx12" beside dxcompiler.dll. wgpu and DXC are unchanged.
+
+- Name of a file: SHA-256 of the source text, all options, and size and date of dxcompiler.dll and dxil.dll.
+- A file that is damaged, cut short, or not ours is not used; the shader is compiled again and the file written anew, under another name first.
+- Only results without any message are kept.
+- Where this way is not open (folder not writable, function not found), DXC is used directly as before.
+- PS2_SHADER_CACHE=0 turns it off, any other value is the folder.
+
+Not covered: FXC, the old compiler that is used without the two DXC files. Linux and macOS: no change.
+The few interfaces are written down from dxcapi.h of the DirectXShaderCompiler (University of Illinois licence). Test: ps2shaderstoretest.
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 944ff83..38366bf 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -278,7 +278,7 @@ if(EMSCRIPTEN OR EXISTS "${PS2_WGPU_DIR}/lib/libwgpu_native.a")
+         list(APPEND PS2_HW_SOURCES "${PS2_HW_WGSL}" "${PS2_HW_SYNC_WGSL}" "${PS2_CACHE_WGSL}")
+     endif()
+     if(NOT PS2_PREBUILT)
+-        target_sources(ps2runtime PRIVATE runtime/src/gs/gpu/gpu.cpp runtime/src/gs/gpu/tiles.cpp "${PS2_GS_WGSL}" "${PS2_BLIT_WGSL}" ${PS2_HW_SOURCES})
++        target_sources(ps2runtime PRIVATE runtime/src/gs/gpu/gpu.cpp runtime/src/gs/gpu/dxc_cache.cpp runtime/src/gs/gpu/tiles.cpp "${PS2_GS_WGSL}" "${PS2_BLIT_WGSL}" ${PS2_HW_SOURCES})
+     endif()
+     target_compile_definitions(ps2runtime ${PS2_API} PS2_GPU)
+     if(EMSCRIPTEN)
+@@ -737,6 +737,12 @@ if(NOT EMSCRIPTEN)
+     endif()
+     # when uploads have become too slow for the usual way, no game data and no card: ninja ps2uploadtest
+     add_executable(ps2uploadtest EXCLUDE_FROM_ALL tests/slow_uploads.cpp)
++    # finished shaders kept on disk, no game and no card; on Windows also through Microsoft's compiler, with its folder as argument: ninja ps2shaderstoretest
++    add_executable(ps2shaderstoretest EXCLUDE_FROM_ALL tests/shader_store.cpp)
++    if(WIN32)
++        target_sources(ps2shaderstoretest PRIVATE runtime/src/gs/gpu/dxc_cache.cpp)
++        target_include_directories(ps2shaderstoretest PRIVATE runtime/include)
++    endif()
+     # QFSRV (mmi.hpp) equals the byte-buffer form it replaced for every shift amount, also written over its inputs, no game needed: ninja ps2mmitest
+     add_executable(ps2mmitest EXCLUDE_FROM_ALL tests/mmi_qfsrv.cpp)
+     target_link_libraries(ps2mmitest PRIVATE ps2runtime)
+diff --git a/runtime/src/gs/gpu/dxc_cache.cpp b/runtime/src/gs/gpu/dxc_cache.cpp
+new file mode 100644
+index 0000000..d0da99c
+--- /dev/null
++++ b/runtime/src/gs/gpu/dxc_cache.cpp
+@@ -0,0 +1,221 @@
++#include "dxc_cache.hpp"
++
++#ifndef _WIN32
++namespace ps2::gs::gpu {
++std::string through_dxc_cache(const std::string &dxc_dll) { return dxc_dll; }
++DxcCacheCount dxc_cache_count() { return {}; }
++}  // namespace ps2::gs::gpu
++#else
++
++#include "ps2/os.hpp"
++#include "shader_store.hpp"
++
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++#include <unknwn.h>
++
++#include <cstdio>
++#include <memory>
++
++namespace {
++
++using ps2::gs::gpu::ShaderStore;
++
++// The part of dxcapi.h (DirectXShaderCompiler) that wgpu 29 calls, written down again: the header is not in every Windows toolchain.
++constexpr GUID kCompilerClass = {0x73e22d93, 0xe6ce, 0x47f3, {0xb5, 0xbf, 0xf0, 0x66, 0x4f, 0x39, 0xc1, 0xb0}};
++constexpr GUID kCompiler3 = {0x228B4687, 0x5A6A, 0x4730, {0x90, 0x0C, 0x97, 0x02, 0xB2, 0x20, 0x3F, 0x54}};
++constexpr GUID kResult = {0x58346CDA, 0xDDE7, 0x4497, {0x94, 0x61, 0x6F, 0x87, 0xAF, 0x5E, 0x06, 0x59}};
++constexpr GUID kOperationResult = {0xCEDB484A, 0xD4E9, 0x445A, {0xB9, 0x91, 0xCA, 0x21, 0xCA, 0x15, 0x7D, 0xC2}};
++constexpr GUID kBlob = {0x8BA5FB08, 0x5195, 0x40e2, {0xAC, 0x58, 0x0D, 0x98, 0x9C, 0x3A, 0x01, 0x02}};
++constexpr GUID kBlobEncoding = {0x7241d424, 0x2646, 0x4191, {0x97, 0xc0, 0x98, 0xe9, 0x6e, 0x42, 0xfc, 0x68}};
++constexpr GUID kBlobUtf8 = {0x3DA636C9, 0xBA71, 0x4024, {0xA3, 0x01, 0x30, 0xCB, 0xF1, 0x25, 0x30, 0x5B}};
++constexpr GUID kUnknown = {0, 0, 0, {0xC0, 0, 0, 0, 0, 0, 0, 0x46}};
++constexpr UINT32 kObject = 1, kErrors = 2;  // DXC_OUT_KIND
++
++struct Buffer {
++    const void *text;
++    SIZE_T size;
++    UINT encoding;
++};
++struct Blob : IUnknown {
++    virtual void *STDMETHODCALLTYPE GetBufferPointer() = 0;
++    virtual SIZE_T STDMETHODCALLTYPE GetBufferSize() = 0;
++};
++struct BlobUtf8 : Blob {
++    virtual HRESULT STDMETHODCALLTYPE GetEncoding(BOOL *known, UINT32 *page) = 0;
++    virtual const char *STDMETHODCALLTYPE GetStringPointer() = 0;
++    virtual SIZE_T STDMETHODCALLTYPE GetStringLength() = 0;
++};
++struct Result : IUnknown {
++    virtual HRESULT STDMETHODCALLTYPE GetStatus(HRESULT *status) = 0;
++    virtual HRESULT STDMETHODCALLTYPE GetResult(Blob **out) = 0;
++    virtual HRESULT STDMETHODCALLTYPE GetErrorBuffer(Blob **out) = 0;
++    virtual BOOL STDMETHODCALLTYPE HasOutput(UINT32 kind) = 0;
++    virtual HRESULT STDMETHODCALLTYPE GetOutput(UINT32 kind, REFIID iid, void **out, IUnknown **name) = 0;
++    virtual UINT32 STDMETHODCALLTYPE GetNumOutputs() = 0;
++    virtual UINT32 STDMETHODCALLTYPE GetOutputByIndex(UINT32 index) = 0;
++    virtual UINT32 STDMETHODCALLTYPE PrimaryOutput() = 0;
++};
++struct Compiler3 : IUnknown {
++    virtual HRESULT STDMETHODCALLTYPE Compile(const Buffer *source, const wchar_t **arguments, UINT32 count, IUnknown *includes, REFIID iid, void **out) = 0;
++    virtual HRESULT STDMETHODCALLTYPE Disassemble(const Buffer *object, REFIID iid, void **out) = 0;
++};
++
++template <class Base>
++struct Counted : Base {
++    std::atomic<ULONG> uses{1};
++    virtual bool is(REFIID iid) = 0;
++    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void **out) override {
++        if (!out) return E_POINTER;
++        *out = nullptr;
++        if (!IsEqualGUID(iid, kUnknown) && !is(iid)) return E_NOINTERFACE;
++        *out = this;
++        ++uses;
++        return S_OK;
++    }
++    ULONG STDMETHODCALLTYPE AddRef() override { return ++uses; }
++    ULONG STDMETHODCALLTYPE Release() override {
++        const ULONG left = --uses;
++        if (!left) destroy();
++        return left;
++    }
++    virtual void destroy() = 0;  // no virtual destructor: it would sit in the table of functions, whose order is fixed
++};
++
++struct KeptBlob final : Counted<BlobUtf8> {
++    std::string data;
++    bool text;
++    KeptBlob(std::string d, bool t) : data(std::move(d)), text(t) {}
++    bool is(REFIID iid) override { return IsEqualGUID(iid, kBlob) || (text && (IsEqualGUID(iid, kBlobEncoding) || IsEqualGUID(iid, kBlobUtf8))); }
++    void destroy() override { delete this; }
++    void *STDMETHODCALLTYPE GetBufferPointer() override { return data.data(); }
++    SIZE_T STDMETHODCALLTYPE GetBufferSize() override { return data.size() + (text ? 1 : 0); }
++    HRESULT STDMETHODCALLTYPE GetEncoding(BOOL *known, UINT32 *page) override {
++        *known = text;
++        *page = text ? CP_UTF8 : 0;
++        return S_OK;
++    }
++    const char *STDMETHODCALLTYPE GetStringPointer() override { return data.c_str(); }
++    SIZE_T STDMETHODCALLTYPE GetStringLength() override { return data.size(); }
++};
++
++struct KeptResult final : Counted<Result> {
++    KeptBlob *object, *errors = new KeptBlob({}, true);
++    explicit KeptResult(std::string shader) : object(new KeptBlob(std::move(shader), false)) {}
++    bool is(REFIID iid) override { return IsEqualGUID(iid, kResult) || IsEqualGUID(iid, kOperationResult); }
++    void destroy() override {
++        object->Release();
++        errors->Release();
++        delete this;
++    }
++    HRESULT STDMETHODCALLTYPE GetStatus(HRESULT *status) override { return *status = S_OK, S_OK; }
++    HRESULT STDMETHODCALLTYPE GetResult(Blob **out) override { return object->AddRef(), *out = object, S_OK; }
++    HRESULT STDMETHODCALLTYPE GetErrorBuffer(Blob **out) override { return errors->AddRef(), *out = errors, S_OK; }
++    BOOL STDMETHODCALLTYPE HasOutput(UINT32 kind) override { return kind == kObject || kind == kErrors; }
++    HRESULT STDMETHODCALLTYPE GetOutput(UINT32 kind, REFIID iid, void **out, IUnknown **name) override {
++        if (name) *name = nullptr;
++        if (!HasOutput(kind)) return E_INVALIDARG;
++        return (kind == kObject ? object : errors)->QueryInterface(iid, out);
++    }
++    UINT32 STDMETHODCALLTYPE GetNumOutputs() override { return 2; }
++    UINT32 STDMETHODCALLTYPE GetOutputByIndex(UINT32 index) override { return index == 0 ? kObject : index == 1 ? kErrors : 0; }
++    UINT32 STDMETHODCALLTYPE PrimaryOutput() override { return kObject; }
++};
++
++using Create = HRESULT(STDMETHODCALLTYPE *)(REFCLSID, REFIID, void **);
++Create g_create = nullptr;        // Microsoft's own
++ShaderStore *g_store = nullptr;   // never destroyed: threads may still compile when the program ends
++std::string g_compiler;           // which compiler this is: size and date of its two files
++std::atomic<unsigned> g_kept{0}, g_compiled{0};
++
++struct KeepingCompiler final : Counted<Compiler3> {
++    Compiler3 *real;
++    explicit KeepingCompiler(Compiler3 *r) : real(r) {}
++    bool is(REFIID iid) override { return IsEqualGUID(iid, kCompiler3); }
++    void destroy() override {
++        real->Release();
++        delete this;
++    }
++    // Anything else the compiler can do (its version) it is asked for itself.
++    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void **out) override {
++        return out && (IsEqualGUID(iid, kUnknown) || is(iid)) ? Counted::QueryInterface(iid, out) : real->QueryInterface(iid, out);
++    }
++    HRESULT STDMETHODCALLTYPE Compile(const Buffer *source, const wchar_t **arguments, UINT32 count, IUnknown *includes, REFIID iid, void **out) override {
++        if (!source || !source->text || !out || includes || !IsEqualGUID(iid, kResult)) return real->Compile(source, arguments, count, includes, iid, out);
++        std::vector<std::string_view> parts = {g_compiler, {reinterpret_cast<const char *>(&source->encoding), sizeof source->encoding}, {static_cast<const char *>(source->text), source->size}};
++        for (UINT32 i = 0; i < count; ++i) parts.push_back({reinterpret_cast<const char *>(arguments[i]), wcslen(arguments[i]) * sizeof(wchar_t)});
++        const ShaderStore::Key key = ShaderStore::key(parts);
++        if (std::string shader; g_store->load(key, shader)) {
++            ++g_kept;
++            *out = static_cast<Result *>(new KeptResult(std::move(shader)));
++            return S_OK;
++        }
++        ++g_compiled;
++        const HRESULT done = real->Compile(source, arguments, count, includes, iid, out);
++        if (FAILED(done) || !*out) return done;
++        // Only a result without any message is kept: with one, the caller has to see it.
++        auto *result = static_cast<Result *>(*out);
++        HRESULT status = E_FAIL;
++        BlobUtf8 *errors = nullptr;
++        Blob *object = nullptr;
++        if (SUCCEEDED(result->GetStatus(&status)) && SUCCEEDED(status) && SUCCEEDED(result->GetOutput(kErrors, kBlobUtf8, reinterpret_cast<void **>(&errors), nullptr)) && errors &&
++            !errors->GetStringLength() && SUCCEEDED(result->GetOutput(kObject, kBlob, reinterpret_cast<void **>(&object), nullptr)) && object)
++            g_store->save(key, {static_cast<const char *>(object->GetBufferPointer()), object->GetBufferSize()});
++        if (errors) errors->Release();
++        if (object) object->Release();
++        return done;
++    }
++    HRESULT STDMETHODCALLTYPE Disassemble(const Buffer *object, REFIID iid, void **out) override { return real->Disassemble(object, iid, out); }
++};
++
++}  // namespace
++
++// What wgpu finds when it takes this program for dxcompiler.dll.
++extern "C" __declspec(dllexport) HRESULT STDMETHODCALLTYPE DxcCreateInstance(REFCLSID type, REFIID iid, void **out) {
++    if (!g_create) return E_FAIL;
++    const HRESULT made = g_create(type, iid, out);
++    if (SUCCEEDED(made) && *out && IsEqualGUID(type, kCompilerClass) && IsEqualGUID(iid, kCompiler3)) *out = static_cast<Compiler3 *>(new KeepingCompiler(static_cast<Compiler3 *>(*out)));
++    return made;
++}
++
++namespace ps2::gs::gpu {
++
++std::string through_dxc_cache(const std::string &dxc_dll) {
++    const std::string want = os::env("PS2_SHADER_CACHE");
++    if (dxc_dll.empty() || want == "0") return dxc_dll;
++    static const std::string way = [&]() -> std::string {
++        const std::filesystem::path dll = os::path(dxc_dll), folder = want.empty() ? dll.parent_path() / "shaders-dx12" : os::path(want);
++        std::error_code error;
++        std::filesystem::create_directories(folder, error);
++        if (!std::filesystem::is_directory(folder, error)) return dxc_dll;
++        for (const auto &file : {dll, dll.parent_path() / "dxil.dll"}) {
++            const auto size = std::filesystem::file_size(file, error);
++            if (error) return dxc_dll;
++            const auto date = std::filesystem::last_write_time(file, error).time_since_epoch().count();
++            if (error) return dxc_dll;
++            g_compiler += std::to_string(size) + " " + std::to_string(static_cast<long long>(date)) + "\n";
++        }
++        wchar_t self[1024] = {};
++        const DWORD length = GetModuleFileNameW(nullptr, self, 1024);
++        if (!length || length >= 1024) return dxc_dll;
++        // wgpu will load this program by its path. That must give the running one, not a second copy of the file.
++        const HMODULE me = LoadLibraryExW(self, nullptr, 0);
++        const bool usable = me && me == GetModuleHandleW(nullptr) && reinterpret_cast<void *>(GetProcAddress(me, "DxcCreateInstance")) == reinterpret_cast<void *>(&DxcCreateInstance);
++        if (me) FreeLibrary(me);
++        const HMODULE real = usable ? LoadLibraryExW(dll.c_str(), nullptr, 0) : nullptr;
++        const auto create = real ? reinterpret_cast<Create>(reinterpret_cast<void *>(GetProcAddress(real, "DxcCreateInstance"))) : nullptr;
++        if (!create) return dxc_dll;
++        g_store = new ShaderStore(folder);
++        g_create = create;
++        return os::utf8(std::filesystem::path(self));
++    }();
++    std::fprintf(stderr, g_create ? "[gpu] finished Direct3D 12 shaders are kept on disk (PS2_SHADER_CACHE=0 turns it off)\n" : "[gpu] Direct3D 12 shaders cannot be kept on disk here\n");
++    return way;
++}
++
++DxcCacheCount dxc_cache_count() { return {g_kept.load(), g_compiled.load()}; }
++
++}  // namespace ps2::gs::gpu
++#endif
+diff --git a/runtime/src/gs/gpu/dxc_cache.hpp b/runtime/src/gs/gpu/dxc_cache.hpp
+new file mode 100644
+index 0000000..3ee728e
+--- /dev/null
++++ b/runtime/src/gs/gpu/dxc_cache.hpp
+@@ -0,0 +1,16 @@
++#pragma once
++
++#include <string>
++
++namespace ps2::gs::gpu {
++
++// Direct3D 12 on Windows: keeps what Microsoft's shader compiler (DXC) makes, so that only the first start waits for it. wgpu loads the
++// compiler from a path we give it and asks it for DxcCreateInstance. Our program has a function of that name too, so it can stand in
++// between. Returns the path to give to wgpu: this program, or `dxc_dll` itself when that way is not open (then nothing is kept).
++// PS2_SHADER_CACHE=0 turns it off, any other value is the folder; otherwise "shaders-dx12" beside dxcompiler.dll.
++std::string through_dxc_cache(const std::string &dxc_dll);
++// How many shaders came from the disk and how many from the compiler, for the log.
++struct DxcCacheCount { unsigned kept, compiled; };
++DxcCacheCount dxc_cache_count();
++
++}  // namespace ps2::gs::gpu
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+index 531d004..c058738 100644
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -46,6 +46,7 @@
+ 
+ #include "trusted.hpp"
+ #include "rest_programs.hpp"
++#include "dxc_cache.hpp"
+ #if defined(__APPLE__)
+ #include <pthread.h>
+ #elif defined(__linux__)
+@@ -5337,9 +5338,10 @@ static bool open_backend([[maybe_unused]] std::uint32_t backends, const char *na
+     extras.backends = backends;
+     // Direct3D 12 turns the WGSL into HLSL and compiles that: with Microsoft's DXC (dxcompiler.dll + dxil.dll) or, without it, with the
+     // old FXC that comes with Windows. A non-empty dxc_dll is the full path of dxcompiler.dll (dxil.dll sits beside it).
+-    if (!dxc_dll.empty()) {
++    const std::string compiler = dxc_dll.empty() ? dxc_dll : through_dxc_cache(dxc_dll);  // or our own program, which keeps the finished shaders
++    if (!compiler.empty()) {
+         extras.dx12ShaderCompiler = WGPUDx12Compiler_Dxc;
+-        extras.dxcPath = WGPUStringView{dxc_dll.data(), dxc_dll.size()};
++        extras.dxcPath = WGPUStringView{compiler.data(), compiler.size()};
+     } else {
+         extras.dx12ShaderCompiler = WGPUDx12Compiler_Fxc;
+     }
+@@ -6116,6 +6118,7 @@ static bool compile_pipelines(std::uint32_t requested_scale, NativePrograms *sid
+ #endif
+     if (strips && !(g_raster_strips = make_pipeline(kRaster, false, true))) { release_module(); return false; }
+     std::fprintf(stderr, "[gpu] %d shaders compiled in %.0f ms\n", kPipelines, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - compile_start).count());
++    if (const auto [kept, compiled] = dxc_cache_count(); kept + compiled) std::fprintf(stderr, "[gpu] Direct3D 12 shaders so far: %u from the disk, %u from the compiler\n", kept, compiled);
+ #ifdef __EMSCRIPTEN__
+     if (has_mip) build_mip();  // the browser build has no threads
+ #else
+diff --git a/runtime/src/gs/gpu/shader_store.hpp b/runtime/src/gs/gpu/shader_store.hpp
+new file mode 100644
+index 0000000..a0142d0
+--- /dev/null
++++ b/runtime/src/gs/gpu/shader_store.hpp
+@@ -0,0 +1,128 @@
++#pragma once
++
++// Finished shaders on disk, one file for each. The name of the file is the SHA-256 of everything the result depends on (compiler, options,
++// source text). A file that is damaged, cut short or not ours is not used; the shader is compiled again and the file written anew.
++
++#include <array>
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <cstring>
++#include <filesystem>
++#include <fstream>
++#include <string>
++#include <string_view>
++#include <vector>
++
++namespace ps2::gs::gpu {
++
++// FIPS 180-4
++inline std::array<std::uint8_t, 32> sha256(std::string_view text) {
++    static constexpr std::uint32_t k[64] = {
++        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
++        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
++        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
++        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2};
++    std::uint32_t h[8] = {0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19};
++    const auto turn = [](std::uint32_t v, int n) { return v >> n | v << (32 - n); };
++    const auto block = [&](const std::uint8_t *p) {
++        std::uint32_t w[64], v[8];
++        for (int i = 0; i < 16; ++i) w[i] = std::uint32_t(p[i * 4]) << 24 | std::uint32_t(p[i * 4 + 1]) << 16 | std::uint32_t(p[i * 4 + 2]) << 8 | p[i * 4 + 3];
++        for (int i = 16; i < 64; ++i)
++            w[i] = w[i - 16] + (turn(w[i - 15], 7) ^ turn(w[i - 15], 18) ^ w[i - 15] >> 3) + w[i - 7] + (turn(w[i - 2], 17) ^ turn(w[i - 2], 19) ^ w[i - 2] >> 10);
++        std::memcpy(v, h, sizeof v);
++        for (int i = 0; i < 64; ++i) {
++            const std::uint32_t a = v[7] + (turn(v[4], 6) ^ turn(v[4], 11) ^ turn(v[4], 25)) + ((v[4] & v[5]) ^ (~v[4] & v[6])) + k[i] + w[i];
++            const std::uint32_t b = (turn(v[0], 2) ^ turn(v[0], 13) ^ turn(v[0], 22)) + ((v[0] & v[1]) ^ (v[0] & v[2]) ^ (v[1] & v[2]));
++            for (int j = 7; j > 0; --j) v[j] = v[j - 1];
++            v[4] += a;
++            v[0] = a + b;
++        }
++        for (int i = 0; i < 8; ++i) h[i] += v[i];
++    };
++    const auto *data = reinterpret_cast<const std::uint8_t *>(text.data());
++    std::size_t left = text.size();
++    for (; left >= 64; left -= 64, data += 64) block(data);
++    std::uint8_t end[128] = {};
++    if (left) std::memcpy(end, data, left);
++    end[left] = 0x80;
++    const std::size_t size = left < 56 ? 64 : 128;
++    const std::uint64_t bits = std::uint64_t(text.size()) * 8;
++    for (int i = 0; i < 8; ++i) end[size - 1 - i] = static_cast<std::uint8_t>(bits >> (8 * i));
++    block(end);
++    if (size == 128) block(end + 64);
++    std::array<std::uint8_t, 32> out;
++    for (int i = 0; i < 32; ++i) out[i] = static_cast<std::uint8_t>(h[i / 4] >> (24 - 8 * (i % 4)));
++    return out;
++}
++
++class ShaderStore {
++public:
++    using Key = std::array<std::uint8_t, 32>;
++
++    explicit ShaderStore(std::filesystem::path folder) : folder_(std::move(folder)) {}
++
++    // Each part goes in with its length, so that moving text from one part to the next makes another key.
++    static Key key(const std::vector<std::string_view> &parts) {
++        std::string all;
++        for (const std::string_view part : parts) {
++            const std::uint64_t size = part.size();
++            all.append(reinterpret_cast<const char *>(&size), sizeof size).append(part);
++        }
++        return sha256(all);
++    }
++    std::filesystem::path file(const Key &key) const {
++        std::string name;
++        for (const std::uint8_t b : key) name += "0123456789abcdef"[b >> 4], name += "0123456789abcdef"[b & 15];
++        return folder_ / (name + ".shader");
++    }
++    bool load(const Key &key, std::string &shader) const {
++        std::error_code error;
++        const std::filesystem::path from = file(key);
++        const auto size = std::filesystem::file_size(from, error);
++        if (error || size <= sizeof(Head) || size > kMost) return false;
++        std::ifstream in(from, std::ios::binary);
++        Head head;
++        if (!in.read(reinterpret_cast<char *>(&head), sizeof head) || std::memcmp(head.magic, kMagic, sizeof head.magic) != 0 || head.key != key || head.size != size - sizeof head) return false;
++        std::string data(static_cast<std::size_t>(head.size), '\0');
++        if (!in.read(data.data(), static_cast<std::streamsize>(data.size())) || sha256(data) != head.sum) return false;
++        shader = std::move(data);
++        return true;
++    }
++    // Written under another name first: a program that ends in the middle, or a second one beside it, leaves no half file under the real one.
++    bool save(const Key &key, std::string_view shader) const {
++        if (shader.empty() || shader.size() > kMost - sizeof(Head)) return false;
++        static std::atomic<unsigned> count{0};
++        std::error_code error;
++        std::filesystem::path to = file(key), part = to;
++        part += "." + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "." + std::to_string(count++) + ".part";
++        Head head;
++        std::memcpy(head.magic, kMagic, sizeof head.magic);
++        head.key = key;
++        head.sum = sha256(shader);
++        head.size = shader.size();
++        {
++            std::ofstream out(part, std::ios::binary | std::ios::trunc);
++            out.write(reinterpret_cast<const char *>(&head), sizeof head).write(shader.data(), static_cast<std::streamsize>(shader.size()));
++            out.close();
++            if (!out) error = std::make_error_code(std::errc::io_error);
++        }
++        if (!error) std::filesystem::rename(part, to, error);
++        if (!error) return true;
++        std::error_code ignored;
++        std::filesystem::remove(part, ignored);
++        return false;
++    }
++
++private:
++    static constexpr char kMagic[8] = {'P', 'S', '2', 'S', 'H', 'D', 'R', '1'};
++    static constexpr std::uint64_t kMost = 64u << 20;
++    struct Head {
++        char magic[8];
++        Key key, sum;
++        std::uint64_t size;
++    };
++    std::filesystem::path folder_;
++};
++
++}  // namespace ps2::gs::gpu
+diff --git a/tests/shader_store.cpp b/tests/shader_store.cpp
+new file mode 100644
+index 0000000..9db0a5f
+--- /dev/null
++++ b/tests/shader_store.cpp
+@@ -0,0 +1,152 @@
++// Finished shaders on disk (runtime/src/gs/gpu/shader_store.hpp), and on Windows the way through Microsoft's compiler (dxc_cache.cpp):
++// cmake --build build --target ps2shaderstoretest, then ps2shaderstoretest [folder with dxcompiler.dll and dxil.dll, Windows only]
++#include "../runtime/src/gs/gpu/shader_store.hpp"
++#ifdef _WIN32
++#include "../runtime/src/gs/gpu/dxc_cache.hpp"
++#include "ps2/os.hpp"
++#include <windows.h>
++#include <unknwn.h>
++#endif
++
++#include <cstdio>
++
++using ps2::gs::gpu::ShaderStore;
++namespace fs = std::filesystem;
++
++static int g_bad = 0, g_all = 0;
++static void check(bool right, const char *what) {
++    ++g_all;
++    if (!right) ++g_bad, std::printf("FAIL %s\n", what);
++}
++static std::string hex(std::string_view text) {
++    std::string out;
++    for (const auto b : ps2::gs::gpu::sha256(text)) out += "0123456789abcdef"[b >> 4], out += "0123456789abcdef"[b & 15];
++    return out;
++}
++static std::string read(const fs::path &p) {
++    std::ifstream in(p, std::ios::binary);
++    return {std::istreambuf_iterator<char>(in), {}};
++}
++static void write(const fs::path &p, const std::string &text) { std::ofstream(p, std::ios::binary | std::ios::trunc) << text; }
++
++static void test_store(const fs::path &folder) {
++    check(hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "SHA-256 of nothing");
++    check(hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "SHA-256 of abc");
++    check(hex("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") == "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1", "SHA-256 over two blocks");
++    check(hex(std::string(1000000, 'a')) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0", "SHA-256 of a million a");
++    const ShaderStore store(folder);
++    const auto key = ShaderStore::key({"compiler 1", "-E main", "source"});
++    check(key != ShaderStore::key({"compiler 2", "-E main", "source"}), "another compiler, another key");
++    check(key != ShaderStore::key({"compiler 1", "-E blob", "source"}), "another option, another key");
++    check(key != ShaderStore::key({"compiler 1", "-E main", "sourcf"}), "another source, another key");
++    check(key != ShaderStore::key({"compiler 1", "-E mains", "ource"}), "text moved from one part to the next, another key");
++    std::string got, shader("DXBC\0\n\r\xff shader", 15);
++    check(!store.load(key, got), "nothing there at first");
++    check(store.save(key, shader) && store.load(key, got) && got == shader, "kept and read again");
++    const std::string whole = read(store.file(key));
++    bool refused = true;
++    for (std::size_t i = 0; i < whole.size(); ++i) {
++        std::string bad = whole;
++        bad[i] = static_cast<char>(bad[i] ^ 1);
++        write(store.file(key), bad);
++        refused = refused && !store.load(key, got);
++    }
++    check(refused, "one wrong bit in any byte of the file: not used");
++    for (const std::size_t size : {std::size_t(0), std::size_t(5), whole.size() / 2, whole.size() - 1}) {
++        write(store.file(key), whole.substr(0, size));
++        refused = refused && !store.load(key, got);
++    }
++    check(refused, "cut short: not used");
++    write(store.file(key), whole + "x");
++    check(!store.load(key, got), "too long: not used");
++    write(store.file(key), "MZ something else entirely, longer than the head of our files, so that only its contents give it away. " + std::string(200, '.'));
++    check(!store.load(key, got), "a foreign file: not used");
++    const auto other = ShaderStore::key({"other"});
++    write(store.file(other), whole);
++    check(!store.load(other, got), "the file of another shader under this name: not used");
++    check(store.save(key, shader) && store.load(key, got) && got == shader, "written anew after that");
++    check(!store.save(key, ""), "an empty shader is not kept");
++    check(!ShaderStore(folder / "missing").save(key, shader), "a folder that is not there: no error, just not kept");
++    int parts = 0;
++    for (const auto &f : fs::directory_iterator(folder)) parts += f.path().extension() == ".part";
++    check(!parts, "no half files left behind");
++}
++
++#ifdef _WIN32
++// The calls of wgpu 29 (wgpu-hal, dx12/shader_compilation.rs), by their place in the tables of functions.
++template <class R, class... A>
++static R call(void *object, int place, A... a) {
++    return reinterpret_cast<R(STDMETHODCALLTYPE *)(void *, A...)>((*reinterpret_cast<void ***>(object))[place])(object, a...);
++}
++static const GUID kClass = {0x73e22d93, 0xe6ce, 0x47f3, {0xb5, 0xbf, 0xf0, 0x66, 0x4f, 0x39, 0xc1, 0xb0}}, kCompiler3 = {0x228B4687, 0x5A6A, 0x4730, {0x90, 0x0C, 0x97, 0x02, 0xB2, 0x20, 0x3F, 0x54}},
++                  kVersion = {0xb04f5b50, 0x2059, 0x4f12, {0xa8, 0xff, 0xa1, 0xe0, 0xcd, 0xe1, 0xcc, 0x7e}}, kResult = {0x58346CDA, 0xDDE7, 0x4497, {0x94, 0x61, 0x6F, 0x87, 0xAF, 0x5E, 0x06, 0x59}},
++                  kBlob = {0x8BA5FB08, 0x5195, 0x40e2, {0xAC, 0x58, 0x0D, 0x98, 0x9C, 0x3A, 0x01, 0x02}}, kUtf8 = {0x3DA636C9, 0xBA71, 0x4024, {0xA3, 0x01, 0x30, 0xCB, 0xF1, 0x25, 0x30, 0x5B}};
++struct Buffer { const void *text; SIZE_T size; UINT encoding; };
++
++static std::string compile(void *compiler, const std::string &source, const wchar_t *entry, std::string *message = nullptr) {
++    const wchar_t *arguments[] = {L"-E", entry, L"-T", L"cs_6_0", L"-HV", L"2018", L"-no-warnings", L"-Ges"};
++    const Buffer buffer{source.data(), source.size(), CP_UTF8};
++    void *result = nullptr, *errors = nullptr, *object = nullptr;
++    std::string shader;
++    if (FAILED((call<HRESULT, const Buffer *, const wchar_t **, UINT32, void *, const GUID *, void **>(compiler, 3, &buffer, arguments, 8, nullptr, &kResult, &result))) || !result) return "no result";
++    call<HRESULT, UINT32, const GUID *, void **, void **>(result, 7, 2, &kUtf8, &errors, nullptr);
++    if (errors && message) message->assign(call<const char *>(errors, 6), call<SIZE_T>(errors, 7));
++    call<HRESULT, UINT32, const GUID *, void **, void **>(result, 7, 1, &kBlob, &object, nullptr);
++    call<ULONG>(result, 2);  // wgpu lets go of the result before it uses the shader
++    if (object) shader.assign(static_cast<const char *>(call<void *>(object, 3)), call<SIZE_T>(object, 4)), call<ULONG>(object, 2);
++    if (errors) call<ULONG>(errors, 2);
++    return shader;
++}
++
++static void test_dxc(const fs::path &dll, const fs::path &folder) {
++    using namespace ps2::gs::gpu;
++    _wputenv_s(L"PS2_SHADER_CACHE", folder.c_str());
++    const std::string way = through_dxc_cache(ps2::os::utf8(dll));
++    check(way != ps2::os::utf8(dll), "this program stands in for dxcompiler.dll");
++    const HMODULE module = LoadLibraryExW(ps2::os::path(way).c_str(), nullptr, 0);  // as libloading does it
++    const auto create = module ? reinterpret_cast<HRESULT(STDMETHODCALLTYPE *)(const GUID *, const GUID *, void **)>(reinterpret_cast<void *>(GetProcAddress(module, "DxcCreateInstance"))) : nullptr;
++    void *compiler = nullptr, *version = nullptr;
++    check(create && SUCCEEDED(create(&kClass, &kCompiler3, &compiler)) && compiler, "a compiler comes out of it");
++    if (!compiler) return;
++    UINT32 major = 0, minor = 0;
++    check(SUCCEEDED((call<HRESULT, const GUID *, void **>(compiler, 0, &kVersion, &version))) && version && SUCCEEDED((call<HRESULT, UINT32 *, UINT32 *>(version, 3, &major, &minor))) && major, "it tells its version");
++    std::printf("DXC %u.%u\n", major, minor);
++    if (version) call<ULONG>(version, 2);
++    std::string source = "RWStructuredBuffer<uint> o : register(u0);\n";
++    for (const char *name : {"a", "b"}) source += std::string("[numthreads(8,8,1)] void ") + name + "(uint3 i : SV_DispatchThreadID) { uint x = i.x; [loop] for (uint n = 0; n < i.y; ++n) x = x * 31 + n; o[i.x] = x + " + (name[0] == 'a' ? "1" : "2") + "; }\n";
++    const std::string first = compile(compiler, source, L"a");
++    check(first.size() > 100 && first.compare(0, 4, "DXBC") == 0 && dxc_cache_count().compiled == 1, "the first time it compiles");
++    check(compile(compiler, source, L"a") == first && dxc_cache_count().kept == 1 && dxc_cache_count().compiled == 1, "the second time the same shader comes from the disk");
++    const std::string second = compile(compiler, source, L"b");
++    check(second != first && dxc_cache_count().compiled == 2, "another entry point is another shader");
++    check(compile(compiler, source + "\n", L"a").size() > 100 && dxc_cache_count().compiled == 3, "a changed source is compiled");
++    for (const auto &f : fs::directory_iterator(folder)) {
++        std::string bad = read(f.path());
++        bad[bad.size() / 2] = static_cast<char>(bad[bad.size() / 2] ^ 4);
++        write(f.path(), bad);
++    }
++    check(compile(compiler, source, L"a") == first && dxc_cache_count().compiled == 4, "a damaged file is compiled again");
++    check(compile(compiler, source, L"a") == first && dxc_cache_count().compiled == 4 && dxc_cache_count().kept == 2, "and is right again after that");
++    std::string message;
++    compile(compiler, "nonsense", L"a", &message);
++    check(!message.empty(), "the message of a wrong shader arrives");
++    message.clear();
++    compile(compiler, "nonsense", L"a", &message);
++    check(!message.empty() && dxc_cache_count().kept == 2, "also the second time: it is not kept");
++    call<ULONG>(compiler, 2);
++}
++#endif
++
++int main(int argc, char **argv) {
++    const fs::path folder = fs::temp_directory_path() / ("ps2shaderstoretest-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
++    fs::create_directories(folder / "dxc");
++    test_store(folder);
++#ifdef _WIN32
++    if (argc > 1) test_dxc(ps2::os::path(argv[1]) / "dxcompiler.dll", folder / "dxc");
++#endif
++    (void)argc, (void)argv;
++    std::error_code ignored;
++    fs::remove_all(folder, ignored);
++    std::printf("shader store test: %d checks, %d failed\n", g_all, g_bad);
++    return g_bad != 0;
++}

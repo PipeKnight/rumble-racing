@@ -133,3 +133,8 @@ old-compiler-last.patch
 start-hint-picture.patch
 programs-later.patch
 dxc-cache.patch
+upstream-vu1-round-to-zero.patch
+upstream-vu1-divide-inline.patch
+upstream-vu1-jump-flags.patch
+vu1-processor-cleanup.patch
+vu1-add-immediate-guard.patch

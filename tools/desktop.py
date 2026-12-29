@@ -1,8 +1,9 @@
 """Build Rumble Racing from the player's own disc image and play it: window, controllers, memory card.
 
-The first start (or --prepare) translates and compiles the game, then plays the start of a race unseen so that every vector program is
-compiled before the player needs it. Later starts verify the files and go straight to the game."""
+The first start (or --prepare) translates and compiles the game, compiles the vector programs that it finds in it and plays the start of a
+race unseen, so that they are ready before the player needs them. Later starts verify the files and go straight to the game."""
 import argparse
+import contextlib
 from contextlib import contextmanager
 import hashlib
 import json
@@ -14,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # an isolated Python does not add it
@@ -22,6 +24,7 @@ from build import EXE, ROOT
 import disc as discs
 import linux_tools
 import together
+import vectors
 
 TITLE = "Rumble Racing"
 DATA = "RUMBLE_RACING_DATA"
@@ -29,6 +32,7 @@ CARD = "RumbleRacing.ps2"
 LIB = ".dll" if os.name == "nt" else ".dylib" if sys.platform == "darwin" else ".so"
 # From power-on with a blank card into a race with eight cars.
 ROUTES = {"prepare": 9000}
+PAD_LIST = ROOT / "third_party/gamecontrollerdb/gamecontrollerdb.txt"  # button layouts of controllers that SDL does not know
 ENTRIES = ROOT / "tools/entries.txt"  # code addresses the translator cannot find by itself; made by tools/build.py --scan
 RUNNER = "build/ps2run" + EXE
 
@@ -155,12 +159,12 @@ def environment(slot, compiler, api="auto"):
     return env
 
 
-def warm(slot, command, compiler):
+def warm(slot, command, compiler, program=b"", jobs=2):
     """Compile the vector programs. The software renderer draws only now and then, so no graphics card is needed."""
     (slot / "vu").mkdir(exist_ok=True)
     env = environment(slot, compiler, "software")
-    env.update(PS2_TEST_DRAW_EVERY="1000", PS2_VU_LIVE_PRIORITY="normal", PS2_VU_LIVE_JOBS="2")
-    programs = 0
+    env.update(PS2_TEST_DRAW_EVERY="1000", PS2_VU_LIVE_PRIORITY="normal", PS2_VU_LIVE_JOBS=str(jobs), PS2_VU_LIVE_CHUNK=str(16 * jobs))
+    asked = programs = 0
     for part, name, frames in ((0.75, "prepare", ROUTES["prepare"]), (0.98, "reload", 1)):
         progress(part, "Checking the vector programs" if name == "reload" else "Preparing the vector programs")
         presses = []
@@ -169,6 +173,13 @@ def warm(slot, command, compiler):
                 if line.split("#")[0].strip():
                     presses += ["--press", line.split("#")[0].strip()]
         with tempfile.TemporaryDirectory(dir=slot) as temp:
+            env.pop("PS2_VU_PREPARE", None)
+            if name == "prepare":  # the race starts only some of the programs
+                folder = Path(temp) / "programs"
+                folder.mkdir()
+                for file, image in vectors.images(program):
+                    (folder / file).write_bytes(image)
+                env["PS2_VU_PREPARE"] = str(folder)
             log = slot / f"warm-{name}.log"
             with log.open("wb") as stream:
                 together.run([*command, "--game-dir", temp, "--quick-dir", temp, "--no-record", "--misses", Path(temp) / "misses.txt",
@@ -180,17 +191,20 @@ def warm(slot, command, compiler):
             raise RuntimeError(f"The game stopped early while preparing; see {log}")
         if "did not finish compiling" in text or "building failed" in text:
             raise RuntimeError(f"A vector program could not be compiled; see {log}")
-        programs += sum(int(n) for n in re.findall(r"\] (\d+) new vector programs compiled in ", text))
+        for places, made in re.findall(r"\] (\d+) new vector programs compiled in [\d.]+ s \((\d+) with", text):
+            asked += int(places)
+            programs += int(made)
     loaded = re.search(r"\] loaded (\d+) compiled vector programs from ", text)
     if not programs or not loaded or int(loaded[1]) != programs:
         raise RuntimeError(f"{programs} vector programs were compiled, but the next start loaded {loaded[1] if loaded else 'none'}")
-    print(f"{programs} vector programs ready", flush=True)
+    left = f"; {asked - programs} places left out, because the generator compiles no program there" if asked > programs else ""
+    print(f"{programs} vector programs ready{left}", flush=True)
 
 
-def prepare_programs(slot, command, compiler):
+def prepare_programs(slot, command, compiler, program=b"", jobs=2):
     """warm(), but the game is built already, so a preparation that fails must not stop the setup: the game compiles what is missing while it runs."""
     try:
-        warm(slot, command, compiler)
+        warm(slot, command, compiler, program, jobs)
         return True
     except (RuntimeError, OSError, subprocess.SubprocessError) as error:
         shutil.rmtree(slot / "vu", ignore_errors=True)  # may hold a half-written library
@@ -239,7 +253,7 @@ def slot_for(base, elf):
     key = hashlib.sha256(elf)
     key.update(backend.revision().encode())
     key.update(subprocess.check_output([compiler, "--version"], stdin=subprocess.DEVNULL))
-    for name in ("build.py", "disc.py", "desktop.py", "linux_tools.py", "translate.py", "vu0.py", "entries.txt"):
+    for name in ("build.py", "disc.py", "desktop.py", "linux_tools.py", "translate.py", "vectors.py", "vu0.py", "entries.txt"):
         key.update((ROOT / "tools" / name).read_bytes())
     return base / key.hexdigest()[:20], compiler
 
@@ -294,7 +308,7 @@ def setup(args):
         raise RuntimeError("The game could not be built; the messages above say why")
     if (slot / "vu").exists():
         shutil.rmtree(slot / "vu")  # may hold a half-written library from an interrupted setup
-    prepare_programs(slot, runner_command(slot, info, image), compiler)
+    prepare_programs(slot, runner_command(slot, info, image), compiler, elf, args.jobs)
     if args.api != "software":
         warm_card(slot, runner_command(slot, info, image), compiler, args.api)
     files = [slot / RUNNER, slot / "game" / program, *(slot / "build").glob("*.dll"), *(slot / "vu").glob("*" + LIB)]
@@ -307,11 +321,55 @@ def setup(args):
     return slot, info, image, compiler
 
 
+@contextmanager
+def shown(log, every=2.0, limit=256 * 1024):
+    """Under RecompLauncher the session log also goes to the output that the launcher keeps, so that a player's report always holds it.
+    At most `limit` bytes as they come, then the last quarter of that at the end. On its own the program prints only the file's name."""
+    if not os.environ.get("RECOMPLAUNCHER"):
+        yield
+        return
+    done, sent = threading.Event(), 0
+
+    def copy():
+        nonlocal sent
+        with log.open("rb") as file:
+            while True:
+                last = done.wait(every)
+                file.seek(sent)
+                text = file.read(limit - sent)
+                sent += len(text)
+                if last and file.seek(0, os.SEEK_END) > sent:
+                    start = max(sent, file.tell() - limit // 4)
+                    file.seek(start)
+                    text += (b"\n[...]\n" if start > sent else b"") + file.read()
+                if text:
+                    print(text.decode("utf-8", "replace").encode("ascii", "replace").decode(), end="", flush=True)  # any code page takes that
+                if last:
+                    return
+
+    def quietly():  # the launcher may close its end; the game goes on
+        with contextlib.suppress(OSError, ValueError):
+            copy()
+    thread = threading.Thread(target=quietly, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        done.set()
+        thread.join(10)
+
+
+def run_game(command, env, folder, log):
+    """A launcher without a console may hand on a standard input that is gone. Windows then refuses to start a program whose output goes to a file
+    (WinError 50 or 6), unless it gets an input of its own."""
+    return subprocess.run(command, env=env, cwd=folder, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT).returncode
+
+
 def play(args, slot, info, image, compiler):
     data = args.data_dir
     (data / "logs").mkdir(parents=True, exist_ok=True)
     env = environment(slot, compiler, args.api)
-    env.update(PS2_KEYS=str(data / "keys.ini"), PS2_PAD_PROFILE=args.controls)
+    env.update(PS2_KEYS=str(data / "keys.ini"), PS2_PAD_PROFILE=args.controls, PS2_PAD_LIST=str(PAD_LIST))
     if args.size:
         env["PS2_WINDOW_SIZE"] = args.size
     if args.presentation == "sdl":
@@ -330,8 +388,8 @@ def play(args, slot, info, image, compiler):
         command += ["--frames", str(args.frames), "--no-record"]
     log = data / "logs" / (time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}.log")
     print(f"Session log: {log}", flush=True)
-    with log.open("wb") as stream:
-        code = subprocess.run(command, stdin=subprocess.DEVNULL, env=env, cwd=data, stdout=stream, stderr=subprocess.STDOUT).returncode
+    with log.open("wb") as stream, shown(log):
+        code = run_game(command, env, data, stream)
     if code:
         raise RuntimeError(f"The game ended with an error ({code}); see {log}")
 

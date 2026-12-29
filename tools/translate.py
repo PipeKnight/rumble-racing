@@ -28,7 +28,7 @@ def fingerprint(path):
 def translate(tool, elf, output, entries=None, late=None):
     shutil.rmtree(output, ignore_errors=True)
     command = [tool, elf, "--out", output, *(["--entries", entries] if entries else []), *(["--late-depth", late] if late else [])]
-    report = subprocess.check_output([str(c) for c in command], stdin=subprocess.DEVNULL, text=True)
+    report = subprocess.check_output([str(c) for c in command], text=True, stdin=subprocess.DEVNULL)
     print(report, end="", flush=True)
     rejected = re.search(r"rejected seeds (\d+)", report)
     if not rejected or int(rejected[1]):

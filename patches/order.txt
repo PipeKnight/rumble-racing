@@ -123,3 +123,7 @@ thread-data-16.patch
 page-shifts.patch
 helper-wait.patch
 drawing-uploads.patch
+alarm-cancel.patch
+vu0-sums.patch
+vu1-prepare-programs.patch
+pad-list.patch

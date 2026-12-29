@@ -1,4 +1,5 @@
 """Checks of the player setup and the package inputs. No game data. From the Racing Battle project."""
+import ast
 import contextlib
 import zipfile
 import os
@@ -6,6 +7,7 @@ import io
 import json
 from pathlib import Path
 import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -36,6 +38,124 @@ class Player(unittest.TestCase):
                     self.assertFalse(desktop.prepare_programs(Path(temp), command, "clang++"))
                 self.assertIn("The setup goes on", out.getvalue())
                 self.assertEqual(list((Path(temp) / "vu").iterdir()), [])
+
+    def test_the_setup_counts_the_vector_programs_that_were_made(self):
+        """The runner names the places it was asked for and, in brackets, the programs made: the generator leaves some places to the interpreter."""
+        import desktop
+        runner = ("import sys; n = sys.argv[sys.argv.index('--frames') + 1]; "
+                  "print('[vu-live +0.0s] loaded %d compiled vector programs from 2 files in vu' if n == '1' else "
+                  "'[vu-live +9.1s] 24 new vector programs compiled in 9.0 s (22 with jump targets; generate 0.4, compile 8.1, link 0.5), switched in\\n"
+                  "[vu-live +12.1s] 2 new vector programs compiled in 3.0 s (2 with jump targets; generate 0.1, compile 2.4, link 0.5), switched in'); "
+                  "print(f'[ps2run] stopped after {n} frames: frame limit reached')")
+        for loaded, right in ((24, True), (26, False), (22, False)):
+            with self.subTest(loaded), tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(io.StringIO()) as said:
+                command = [sys.executable, "-c", runner % loaded]
+                if right:
+                    desktop.warm(Path(temp), command, "clang++", b"")
+                    self.assertIn("24 vector programs ready; 2 places left out", said.getvalue())
+                else:
+                    with self.assertRaisesRegex(RuntimeError, f"24 vector programs were compiled, but the next start loaded {loaded}"):
+                        desktop.warm(Path(temp), command, "clang++", b"")
+
+    def test_vector_programs_are_found_in_the_boot_program(self):
+        import vectors
+        idle, end, jump, call, back, branch = (struct.pack("<II", low, 0x2FF | up) for low, up in (
+            (0x8000033C, 0), (0x8000033C, 1 << 30), (0x20 << 25, 0), (0x21 << 25, 0), (0x24 << 25, 0), (0x28 << 25, 0)))
+        number = struct.pack("<II", 0x21 << 25, 0x2FF | 1 << 31)  # the lower half is a number, not a call
+        code = bytearray(idle * 300)
+        for place, one in ((2, end), (10, jump), (20, call), (30, back), (40, branch), (50, number), (299, end)):
+            code[place * 8:place * 8 + 8] = one
+        first = struct.pack("<I", 0x4A000000) + code[:2048] + bytes(4)  # 256 instructions at most in one command
+        second = struct.pack("<I", 0x4A000000 | 44 << 16 | 256) + code[2048:]
+        noise = struct.pack("<I", 0x4A000000 | 4 << 16) + bytes(range(1, 33))  # looks like a command, but holds no code
+        program = bytes(4) + first + second + bytes(4) + noise + bytes(64)
+        self.assertEqual(list(vectors.modules(program)), [(0, bytes(code))])
+        found = dict(vectors.images(program))
+        self.assertEqual(sorted(found), ["0_0000.bin", "0_0020.bin", "0_0060.bin", "0_00B0.bin", "0_0100.bin"])
+        self.assertEqual(set(found.values()), {bytes(code).ljust(16384, b"\0")})
+        self.assertEqual(list(vectors.images(b"")), [])
+
+    def test_controller_list_is_packed_and_named_to_the_game(self):
+        import desktop
+        import package
+        for name in (desktop.PAD_LIST.relative_to(ROOT).as_posix(), *(f"third_party/gamecontrollerdb/{n}" for n in ("LICENSE", "COMMIT"))):
+            self.assertIn(name, package.TOOLS)
+            self.assertTrue((ROOT / name).is_file())
+        self.assertIn("PS2_PAD_LIST=str(PAD_LIST)", (ROOT / "tools/desktop.py").read_text(encoding="utf-8"))
+        self.assertIn((ROOT / "third_party/gamecontrollerdb/COMMIT").read_text(encoding="utf-8").strip(), (ROOT / "README.md").read_text(encoding="utf-8"))
+
+    def test_launcher_gets_the_session_log(self):
+        """RecompLauncher sends what a program prints with a player's report: the session log has to be in it, the end of a long one too."""
+        import desktop
+        from unittest import mock
+        def printed(chunks, environ, limit=1000):
+            out = io.StringIO()
+            with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ, environ), contextlib.redirect_stdout(out):
+                log = Path(temp) / "session.log"
+                with log.open("wb", buffering=0) as stream, desktop.shown(log, every=.02, limit=limit):
+                    for chunk in chunks:
+                        stream.write(chunk)
+                        time.sleep(.06)
+            return out.getvalue()
+        launcher = {"RECOMPLAUNCHER": "1"}
+        self.assertEqual(printed([b"card\n", b"caf\xc3\xa9 \xff\n", b"end\n"], launcher), "card\ncaf? ?\nend\n")
+        self.assertEqual(printed([b"card\n", b"end\n"], {"RECOMPLAUNCHER": ""}), "")
+        long = printed([b"card\n" + b"a" * 995, b"b" * 5000, b"end\n"], launcher)
+        self.assertTrue(long.startswith("card\na") and long.endswith("bbb\nend\n".replace("\nend", "end")) and "[...]" in long, long[-40:])
+        self.assertLess(len(long), 1300)
+        self.assertTrue(printed([b"c" * 1100], launcher).endswith("c" * 1100))  # only a little over: nothing left out
+        with mock.patch("builtins.print", side_effect=BrokenPipeError):
+            printed([b"card\n"], launcher)  # the launcher is gone, the game goes on
+
+    def test_every_start_with_redirected_output_names_its_input(self):
+        import package
+        found = 0
+        for name in package.TOOLS:
+            for call in ast.walk(ast.parse((ROOT / name).read_text(encoding="utf-8"))) if name.endswith(".py") else ():
+                if (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and getattr(call.func.value, "id", "") == "subprocess"
+                        and call.func.attr in ("run", "Popen", "call", "check_call", "check_output")):
+                    names = {keyword.arg for keyword in call.keywords}
+                    if names & {"stdout", "stderr", "capture_output"} or call.func.attr == "check_output":
+                        found += 1
+                        self.assertTrue(names & {"stdin", "input"}, f"{name}:{call.lineno}")
+        self.assertGreaterEqual(found, 4)
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_the_game_starts_with_an_input_that_windows_cannot_pass_on(self):
+        """From R: Racing Evolution (5c33599). 50: a handle that cannot be duplicated, as in players' reports. 6: a number that belongs to nothing."""
+        import _winapi
+        import ctypes
+        from ctypes import wintypes
+        import desktop
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.GetStdHandle.argtypes, kernel.GetStdHandle.restype = [wintypes.DWORD], wintypes.HANDLE
+        kernel.SetStdHandle.argtypes = [wintypes.DWORD, wintypes.HANDLE]
+        me, number = _winapi.GetCurrentProcess(), 0xFFFFFFF6  # the standard input
+
+        def refused(handle):
+            try:
+                _winapi.CloseHandle(_winapi.DuplicateHandle(me, handle, me, 0, 1, _winapi.DUPLICATE_SAME_ACCESS))
+            except OSError as error:
+                return error.winerror
+
+        command = [sys.executable, "-I", "-c", "import sys; print('started', repr(sys.stdin.read())); sys.exit(7)"]
+        for code in 50, 6:
+            handle = next((handle for handle in (range(4, 40000, 4) if code == 50 else range(400000, 440000, 4)) if refused(handle) == code), None)  # a small free number is soon in use again
+            if handle is None:
+                self.assertEqual(code, 50)  # Wine may have none
+                continue
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as folder, open(Path(folder) / "log", "w+b") as log:
+                before = kernel.GetStdHandle(number)
+                kernel.SetStdHandle(number, handle)
+                try:
+                    with self.assertRaises(OSError) as failed:  # the start as it was
+                        subprocess.run(command, stdout=log, stderr=log, check=False)
+                    self.assertEqual(failed.exception.winerror, code)
+                    self.assertEqual(desktop.run_game(command, None, folder, log), 7)
+                finally:
+                    kernel.SetStdHandle(number, before)
+                log.seek(0)
+                self.assertEqual(log.read().split(), [b"started", b"''"])
 
     def test_play_opens_the_game(self):
         """RecompLauncher's "Straight to Game". True only while the start never builds or asks; tools/check_start.py looks at the windows."""

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
+using System.IO.Pipes;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -34,6 +35,18 @@ class Launcher {
 
     [DllImport("kernel32.dll")]
     static extern bool FreeConsole();
+
+    [DllImport("kernel32.dll")]
+    static extern bool SetStdHandle(int which, IntPtr handle);
+
+    static AnonymousPipeServerStream input;  // stays open as long as this program runs
+
+    // Once FreeConsole has closed the console, the number of its input means nothing, and whoever started this program can leave such a number too.
+    // Python then fails with "[WinError 50] The request is not supported". No program behind this one reads its input, so all get an empty one.
+    static void EmptyInput() {
+        input = new AnonymousPipeServerStream(PipeDirection.Out, HandleInheritability.Inheritable);
+        if (SetStdHandle(-10, input.ClientSafePipeHandle.DangerousGetHandle())) input.SafePipeHandle.Close();
+    }
 
     // A quick look before anything is downloaded; tools/disc.py does the full check. Copies patched long ago start under the second name. Returns null for the right disc.
     static string WrongDisc(string path) {
@@ -156,6 +169,7 @@ class Launcher {
         // A launcher starts the finished game: no empty console window of our own beside it. One that somebody else uses, such as a terminal, stays.
         bool quiet = args.Contains("--direct") && GetConsoleProcessList(new uint[2], 2) < 2;
         if (quiet) FreeConsole();
+        EmptyInput();
         string tmp = Path.Combine(Path.GetTempPath(), "rr-" + Guid.NewGuid().ToString("N"));
         try {
             string data = Option(args, "--data-dir");

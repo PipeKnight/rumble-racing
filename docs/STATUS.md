@@ -2,6 +2,26 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-29 · 1.0.1: the start on Windows, and fixes from my other ports
+
+**"[WinError 50] The request is not supported".** RecompLauncher starts the finished game with `--direct`. The EXE then closes its own empty console, but the number of that console's input stayed behind and went on to
+Python. Python copies the input for every program whose output it redirects, and Windows refuses a number that no longer belongs to an input. Players reported it for two of my other ports, not for this one. Now the EXE
+hands on an empty input, and every start in the tools names one as well.
+
+- The start of the game with such an input fails with errors 50 and 6 in the old form and works in the new one: 25 of 25 runs on Windows 11. `tests/windows_launcher.py` compiles the real `packaging/Launcher.cs` and starts it in four ways;
+  it runs with every Windows build of the packages.
+- The whole way from RecompLauncher into the real game was not seen on such a PC.
+
+Taken from the sister projects named in the README, each with its test:
+
+- **Vector programs.** They lie unpacked in the boot program. `tools/vectors.py` finds 84 places where one can start. The setup now prepares 71 programs instead of 33, and the next start loads all 71. A player's log of 1.0.0 showed 10 compiled
+  during about 40 minutes of play. With the new ones the recorded race start, 3,000 frames, and the first 9,000 frames of a race for two compile none.
+- **Cut disc images.** Every file of the disc has to lie inside the image. The last one of my image ends at sector 255,570 of 255,720, so a copy without the empty sectors at its end is still accepted.
+- `alarm-cancel` and `pad-list`: their own tests pass on Linux and, built for Windows, under Wine. The arithmetic of `vu0-sums` was compared on Linux in four rounding modes for SSE2, SSE4.1 and AVX2.
+- All of them together against the build before, on Linux: a race start at 1x and 2x, helpers off and on, and going on from a quick save. 4,200 pictures and the quick saves are the same.
+  That build also held four patches that are not in this version.
+- Not in this version: less work for vector unit 1, the sound that comes back after its device was lost, a quicker first picture, and a wider view. Their checks go on.
+
 ## 2026-12-28 · For slow processors: the two helper threads, and a shorter drawing thread
 
 For the next version, not released. The drawing thread is the slowest one with a graphics card. Two helper threads can take work from it: one builds the tile lists, one hands the drawing commands to the graphics library.

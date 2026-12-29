@@ -2,6 +2,26 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## After 1.0.1
+
+1.0.1 was released on 29 December 2026 from 20896cf. The next version is 1.0.2.
+
+- `scale-cache` was changed in place: with the FXC compiler the start prepares only the resolution in use. Not tried with this game on a computer that needs FXC.
+
+## 2026-12-29 · The finished files of 1.0.1
+
+Built on GitHub from 20896cf, all jobs green, with the check of the input that the EXE hands on. Checked before the release, with the files players get. The disc image is my own.
+
+- Windows, under Wine: the EXE sets the real game up from the disc image, whole, 71 vector programs ready. Started again with `--direct` in a console of its own, as a launcher does it, it runs the real game for 600 frames with the software
+  renderer. Another game and a file of zeros are refused. The Easy Setup ZIP holds the same EXE and profile.
+- Linux: only the expected files differ from 1.0.0. A fresh setup, and the update of a folder of 1.0.0: card, keys and three quick saves unchanged; the quick save made with 1.0.0 loads and goes on. The list of buttons that lies beside
+  a quick save is written anew when it is loaded.
+- Every setting of the RecompLauncher profile starts, and Play opens one window.
+- On a graphics card: start from power-on, the note, the quick menu and its Quit; closing the window. The saved game on the card loads, and a race start against seven rivals: 119 pictures and the emulated cycles are the same as with 1.0.0.
+- Sound: the output of the emulated sound chip, with the runners that the finished files built, 1.0.0 and 1.0.1 side by side from power-on. Into a race against seven rivals with power-ups, 124 s, about 48 of them in the race; into a race for
+  two players, 118 s. Byte for byte the same, and so are the 47 pictures taken every 300 frames. The runs were stopped by their time limit at slightly different places, so the common length counts.
+- Not checked: the sound by ear, a real Windows PC, a Mac with a disc.
+
 ## 2026-12-29 · 1.0.1: the start on Windows, and fixes from my other ports
 
 **"[WinError 50] The request is not supported".** RecompLauncher starts the finished game with `--direct`. The EXE then closes its own empty console, but the number of that console's input stayed behind and went on to

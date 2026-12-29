@@ -11,7 +11,7 @@ Nothing here is met until STATUS.md names the run that showed it.
 | Stunt landed and boost gained; tornado used in a pack | seen; the game has no rocket (docs/GAME.md) |
 | Music, engine, speech and effects audible and in step | open; chip output recorded, not listened to |
 | Championship progress saved and reloaded in a new process | seen: Rookie Cups 1 and 2 finished and saved, and Rookie Cup 2 open after a new start (`cup-reload`); a new card is formatted by the game (`fmt4`) |
-| Update from 1.0.0 to 1.0.1 | open: to be checked with the finished files |
+| Update from 1.0.0 to 1.0.1 | seen on Linux with the finished files: memory card, keys and quick saves unchanged, the quick save of 1.0.0 loads; Windows and macOS open |
 | Update from 0.1.2 to 1.0.0 | seen on Linux with the finished files: memory card and quick saves unchanged, both load; keys that nobody changed become the new ones, changed ones stay; Windows and macOS open |
 | Update from 0.1.1 to 0.1.2 | seen on Linux with the released files: memory card, keys and quick saves unchanged, the quick save loads; Windows and macOS open |
 | Update from 0.1.0 to 0.1.1 | seen on Linux with the released files: memory card, keys and quick save unchanged, both saves of 0.1.0 load; Windows and macOS open |

@@ -12,7 +12,9 @@ Built on GitHub from 20896cf, all jobs green, with the check of the input that t
   a quick save is written anew when it is loaded.
 - Every setting of the RecompLauncher profile starts, and Play opens one window.
 - On a graphics card: start from power-on, the note, the quick menu and its Quit; closing the window. The saved game on the card loads, and a race start against seven rivals: 119 pictures and the emulated cycles are the same as with 1.0.0.
-- Not checked: the sound by ear or by comparison, a real Windows PC, a Mac.
+- Sound: the output of the emulated sound chip, with the runners that the finished files built, 1.0.0 and 1.0.1 side by side from power-on. Into a race against seven rivals with power-ups, 124 s, about 48 of them in the race; into a race for
+  two players, 118 s. Byte for byte the same, and so are the 47 pictures taken every 300 frames. The runs were stopped by their time limit at slightly different places, so the common length counts.
+- Not checked: the sound by ear, a real Windows PC, a Mac with a disc.
 
 ## 2026-12-29 · 1.0.1: the start on Windows, and fixes from my other ports
 

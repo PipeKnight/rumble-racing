@@ -53,6 +53,8 @@ With test programs, on Linux, and with the Windows program's parts under Wine. T
 - The fault and its fix on real Windows with a made-up game: with the old start program the input cannot be used, with the new one it can. That check runs with every build of the packages.
 - **Nobody has yet tried the whole way from RecompLauncher into the real game on a Windows PC that showed the fault.** If it still doesn't start for you, please send me the message.
 - A race start, two players and a run from a quick save, before and after the changes: 4,200 pictures and the quick saves are the same.
+- With the finished files, 1.0.0 and 1.0.1 side by side: two minutes of sound from the start into a race against seven rivals, and as long into a race for two players, are the same byte for byte. Nobody has listened to it.
+- With the finished files: a fresh setup and the update of a 1.0.0 folder on Linux, and the whole setup and start of the real game under Wine.
 - All that is listed for 1.0.0: Rookie Cup 1 to the gold trophy and Rookie Cup 2 to a silver one, all 15 tracks loaded and driven, most of them for about a minute, a race for two players and a whole Stunt Challenge.
 
 Two players have reported 0.1.0 as playing well on Windows. A third one has played 1.0.0 there for about 40 minutes, with short slow stretches at 4x.

@@ -2,6 +2,56 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-28 · For slow processors: the two helper threads, and a shorter drawing thread
+
+For the next version, not released. The drawing thread is the slowest one with a graphics card. Two helper threads can take work from it: one builds the tile lists, one hands the drawing commands to the graphics library.
+They are on by default on Linux. **On Windows they stay off by default**, because they have not run there with Direct3D 12, which the game uses below 4x.
+
+Three patches:
+
+- `helper-wait.patch`. With the hand-over helper on, showing a picture can send the window a message and wait for the answer, while the window's thread waits for the helper: the game would stand still for ever. Under Wine, with such
+  a message before each picture, the old wait finished no picture in 75 seconds and the new one ran 600 frames to the end. Whether a real driver sends such messages is not known. The wait for the tile helper sleeps now and leaves its core free.
+- `page-shifts.patch`. Shifts instead of divisions for page addresses, and the corners of a strip are fetched early.
+- `thread-data-16.patch`. The Windows program of 1.0.0 ends at the first race under Wine 9, which gives a thread's data less alignment than the program asks for. Windows gives it, so players there are not affected.
+
+Speed, side by side on 2 slow cores each, NVIDIA card, window, no speed limit, four rounds, each frame's best time. The machine was busy: only the comparison counts, and a few percent are chance.
+
+| Against 1.0.0 without helpers | 1x average | 1x slowest 1 % | 2x average | 2x slowest 1 % |
+|---|---|---|---|---|
+| new, helpers off | +1.6 % | +3.2 % | -1.3 % | +1.1 % |
+| 1.0.0, helpers on | +2.4 % | +2.7 % | +8.1 % | +8.2 % |
+| new, helpers on | +3.9 % | +3.4 % | +5.6 % | +12.9 % |
+
+- Processor time of the drawing thread for a frame, new build: 8.3 ms without the helpers at 1x and 4.1 with them; 11.6 and 4.9 at 2x. The new patches alone save it between 0.4 and 3.4 %.
+- Other runs on 2 cores with both helpers: -0.9 % (three rounds) and +6.1 % (four) at 1x, +14.9 % (three) at 2x. Two runs with only one valid round went from -5.4 to +1.3 %. On 4 cores: +3.9 % at 1x (four rounds), -0.3 % at 2x (two).
+  So the helpers did not turn into a clear loss on two cores.
+- The hand-over helper alone, without the tile helper, was 6 % slower on 2 cores at 1x. The two belong together.
+
+The same pictures:
+
+- Linux against 1.0.0, a race start at 1x, 2x and 4x, helpers off, on, the tile helper alone, a helper that starts late, slow uploads: every picture is the same (12,881), and so are the quick saves made in the race.
+- The Windows program under Wine with Vulkan against 1.0.0 on Linux, 1x and 2x: 6,173 pictures and all quick saves the same.
+- A few runs with the hand-over helper off, of the new build and of 1.0.0, hit a fault of the NVIDIA driver on this machine: about a second for each picture. They were stopped; the pictures they had finished were the same.
+  A sample in such a run found 94 % of the time in one memory copy, the frame's data on its way to the card. The program changes to another way of uploading when that happens, but in 1.0.0 only the hand-over helper does it.
+  On Linux it is on by default. For players who turn it off, see the next section.
+- Thread checker (ThreadSanitizer): 120 frames of a race with both helpers, and the tile test at 1x with 235 batches built on the helper: no warning. The tile test at 2x did not finish in its time.
+- The graphics card taken away in a race: the game ends by itself with a crash report, with and without the helpers (the whole runs took 7 to 12 seconds). It does not stand still, and it does not recover.
+
+**To compare on Windows**, a player can set `PS2_TILE_THREAD=1` and `PS2_GPU_SUBMIT_THREAD=1` (or 0) before the start; the start passes them on. Before they may be on by default there, this has to be seen on a real
+Windows PC: Direct3D 12 on NVIDIA, AMD and Intel; full screen, Alt+Tab, resizing and closing the window in a race; and the speed on a processor with 4 slow cores.
+
+Tried and left out: triangles that cover no pixel. A fifth of all triangles are like that. An exact test found the small ones, two thirds of them, without changing a picture, but the drawing thread got only 0.5 to 0.8 % shorter.
+
+What is left in the drawing thread without helpers at 1x: copying the frame's data for the card (17 %, two thirds of it are the 112 bytes of each triangle), and the tile lists (12 %). Smaller triangle records would be the next step.
+
+## 2026-12-29 · Slow uploads end without the hand-over helper, too
+
+For the next version, not released. `drawing-uploads.patch`: with `PS2_GPU_SUBMIT_THREAD=0` the drawing thread now watches its own uploads and changes to the other way by the same rule as the helper. On Linux with Vulkan only, as before.
+
+- Uploads slowed on purpose to the speed of the fault, from the third or the hundredth picture on, helper off: it changes after two slow uploads, about 0.7 to 1.8 seconds lost, and goes on at full speed.
+- A race start at 1x and 2x with the helper off, on and in between, with and without slow uploads: 9,600 pictures and all quick saves the same as with 1.0.0.
+- **Not seen with the real fault**: it did not come in 104 starts, 52 of each version, with the helper off. In the evening before it had come once in 24. The card's 256 MB window for uploads was filled with 67 to 201 MB by all programs together before these starts.
+
 ## 2026-12-27 · The finished files of 1.0.0
 
 Built on GitHub from c038d42, all jobs green, macOS too. Checked before the release, with the files players get. The disc image is my own.

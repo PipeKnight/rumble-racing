@@ -1,0 +1,35 @@
+The Windows program no longer ends at the first race under Wine 9
+
+A strip's corners and boxes lie in memory that each thread has for itself. They asked for 32-byte places, and the compiler took vector loads that need
+them. Windows gives them; Wine 9 gives such memory 16 bytes at most and the program ended with an access violation at the first long strip. 16 bytes are
+asked for now, and the loads take any address. Nothing changes on Windows and Linux.
+
+Test: ps2drawsetuptest; a race with the Windows program under Wine 9 with Vulkan.
+
+diff --git a/runtime/src/gs/gpu/strips.hpp b/runtime/src/gs/gpu/strips.hpp
+index f65c392..00d3a6e 100644
+--- a/runtime/src/gs/gpu/strips.hpp
++++ b/runtime/src/gs/gpu/strips.hpp
+@@ -25,8 +25,10 @@ namespace ps2::gs::gpu::prim_setup {
+ 
+ inline constexpr int kStripMax = 64;  // corners in one block: up to two from before and the new ones
+ 
++// 16 bytes and not 32 for both: there is one of each for every thread, and Wine 9 gives a thread's data no more than 16 whatever the program asks
++// for. With 32 the compiler takes loads that end the program there. The vectors are read and written through memcpy, so any address will do.
+ struct Strip {
+-    alignas(32) float xy[(kStripMax + 16) * 2];   // in pixels, the offset taken off
++    alignas(16) float xy[(kStripMax + 16) * 2];   // in pixels, the offset taken off
+     alignas(16) float stq[kStripMax + 2][4];      // lane 3 is not used
+     std::uint32_t color[kStripMax + 16], z[kStripMax + 16], fog[kStripMax + 16];
+     std::uint64_t kick = 0;                       // bit n: corner n completes a triangle that is drawn
+@@ -35,8 +37,8 @@ struct Strip {
+ };
+ 
+ struct StripBoxes {
+-    alignas(32) std::uint32_t lo[kStripMax + 8], hi[kStripMax + 8], edges[kStripMax + 8];  // words 2, 3 and 27
+-    alignas(32) float rcp[kStripMax + 8];                                                  // word 10
++    alignas(16) std::uint32_t lo[kStripMax + 8], hi[kStripMax + 8], edges[kStripMax + 8];  // words 2, 3 and 27
++    alignas(16) float rcp[kStripMax + 8];                                                  // word 10
+     std::uint64_t drawn = 0;                      // bit n: the triangle of corners n, n + 1 and n + 2
+     int minx = 1 << 30, miny = 1 << 30, maxx = -1, maxy = -1;
+     std::uint64_t pixels = 0;                     // in the boxes, summed

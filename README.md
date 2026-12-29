@@ -97,6 +97,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   `vu0-sums` comes from R: Racing Evolution (`b5b1ac7`), in the form of Kaido Battle 2.
   `tools/vectors.py`, which finds the vector programs in the boot program, comes from Kaido Battle 2, `vu1-prepare-programs` from The Fast and the Furious, and the right count of them from Battle Gear 3.
   `shown()` in `tools/desktop.py`, which gives the session log to the launcher, comes from WRC 3.
+  The test for starts without a usable input comes from R: Racing Evolution.
   The way the memory card is written (`z-card-write`) comes from WRC: Rally Evolved.
   `strip-blocks`, `setup-pixels` and `draw-shortcuts` come from WRC 3, WRC 4 and The Fast and the Furious, with a fault found and a test written in Enthusia.
 - The button layouts of controllers that SDL does not know come from the community's [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB)

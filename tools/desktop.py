@@ -252,7 +252,7 @@ def slot_for(base, elf):
         return None, None
     key = hashlib.sha256(elf)
     key.update(backend.revision().encode())
-    key.update(subprocess.check_output([compiler, "--version"]))
+    key.update(subprocess.check_output([compiler, "--version"], stdin=subprocess.DEVNULL))
     for name in ("build.py", "disc.py", "desktop.py", "linux_tools.py", "translate.py", "vectors.py", "vu0.py", "entries.txt"):
         key.update((ROOT / "tools" / name).read_bytes())
     return base / key.hexdigest()[:20], compiler
@@ -359,6 +359,12 @@ def shown(log, every=2.0, limit=256 * 1024):
         thread.join(10)
 
 
+def run_game(command, env, folder, log):
+    """A launcher without a console may hand on a standard input that is gone. Windows then refuses to start a program whose output goes to a file
+    (WinError 50 or 6), unless it gets an input of its own."""
+    return subprocess.run(command, env=env, cwd=folder, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT).returncode
+
+
 def play(args, slot, info, image, compiler):
     data = args.data_dir
     (data / "logs").mkdir(parents=True, exist_ok=True)
@@ -383,7 +389,7 @@ def play(args, slot, info, image, compiler):
     log = data / "logs" / (time.strftime("%Y%m%d-%H%M%S") + f"-{os.getpid()}.log")
     print(f"Session log: {log}", flush=True)
     with log.open("wb") as stream, shown(log):
-        code = subprocess.run(command, env=env, cwd=data, stdout=stream, stderr=subprocess.STDOUT).returncode
+        code = run_game(command, env, data, stream)
     if code:
         raise RuntimeError(f"The game ended with an error ({code}); see {log}")
 

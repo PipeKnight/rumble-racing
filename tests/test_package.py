@@ -1,4 +1,5 @@
 """Checks of the player setup and the package inputs. No game data. From the Racing Battle project."""
+import ast
 import contextlib
 import zipfile
 import os
@@ -105,6 +106,56 @@ class Player(unittest.TestCase):
         self.assertTrue(printed([b"c" * 1100], launcher).endswith("c" * 1100))  # only a little over: nothing left out
         with mock.patch("builtins.print", side_effect=BrokenPipeError):
             printed([b"card\n"], launcher)  # the launcher is gone, the game goes on
+
+    def test_every_start_with_redirected_output_names_its_input(self):
+        import package
+        found = 0
+        for name in package.TOOLS:
+            for call in ast.walk(ast.parse((ROOT / name).read_text(encoding="utf-8"))) if name.endswith(".py") else ():
+                if (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and getattr(call.func.value, "id", "") == "subprocess"
+                        and call.func.attr in ("run", "Popen", "call", "check_call", "check_output")):
+                    names = {keyword.arg for keyword in call.keywords}
+                    if names & {"stdout", "stderr", "capture_output"} or call.func.attr == "check_output":
+                        found += 1
+                        self.assertTrue(names & {"stdin", "input"}, f"{name}:{call.lineno}")
+        self.assertGreaterEqual(found, 4)
+
+    @unittest.skipUnless(os.name == "nt", "Windows only")
+    def test_the_game_starts_with_an_input_that_windows_cannot_pass_on(self):
+        """From R: Racing Evolution (5c33599). 50: a handle that cannot be duplicated, as in players' reports. 6: a number that belongs to nothing."""
+        import _winapi
+        import ctypes
+        from ctypes import wintypes
+        import desktop
+        kernel = ctypes.WinDLL("kernel32")
+        kernel.GetStdHandle.argtypes, kernel.GetStdHandle.restype = [wintypes.DWORD], wintypes.HANDLE
+        kernel.SetStdHandle.argtypes = [wintypes.DWORD, wintypes.HANDLE]
+        me, number = _winapi.GetCurrentProcess(), 0xFFFFFFF6  # the standard input
+
+        def refused(handle):
+            try:
+                _winapi.CloseHandle(_winapi.DuplicateHandle(me, handle, me, 0, 1, _winapi.DUPLICATE_SAME_ACCESS))
+            except OSError as error:
+                return error.winerror
+
+        command = [sys.executable, "-I", "-c", "import sys; print('started', repr(sys.stdin.read())); sys.exit(7)"]
+        for code in 50, 6:
+            handle = next((handle for handle in (range(4, 40000, 4) if code == 50 else range(400000, 440000, 4)) if refused(handle) == code), None)  # a small free number is soon in use again
+            if handle is None:
+                self.assertEqual(code, 50)  # Wine may have none
+                continue
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as folder, open(Path(folder) / "log", "w+b") as log:
+                before = kernel.GetStdHandle(number)
+                kernel.SetStdHandle(number, handle)
+                try:
+                    with self.assertRaises(OSError) as failed:  # the start as it was
+                        subprocess.run(command, stdout=log, stderr=log, check=False)
+                    self.assertEqual(failed.exception.winerror, code)
+                    self.assertEqual(desktop.run_game(command, None, folder, log), 7)
+                finally:
+                    kernel.SetStdHandle(number, before)
+                log.seek(0)
+                self.assertEqual(log.read().split(), [b"started", b"''"])
 
     def test_play_opens_the_game(self):
         """RecompLauncher's "Straight to Game". True only while the start never builds or asks; tools/check_start.py looks at the windows."""

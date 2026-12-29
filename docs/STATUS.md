@@ -2,6 +2,12 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## After 1.0.1
+
+1.0.1 was released on 29 December 2026 from 20896cf. The next version is 1.0.2.
+
+- `scale-cache` was changed in place: with the FXC compiler the start prepares only the resolution in use. Not tried with this game on a computer that needs FXC.
+
 ## 2026-12-29 · The finished files of 1.0.1
 
 Built on GitHub from 20896cf, all jobs green, with the check of the input that the EXE hands on. Checked before the release, with the files players get. The disc image is my own.

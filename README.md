@@ -95,6 +95,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   The check for cut disc images comes from Kaido Battle 2, after a finding in [gt4-staticrecomp](https://github.com/moesuito/gt4-staticrecomp) by João Alano (no code taken).
   `alarm-cancel` comes from R: Racing Evolution; the finding is João Alano's (gt4-staticrecomp `3254ddb`, MIT).
   `vu0-sums` comes from R: Racing Evolution (`b5b1ac7`), in the form of Kaido Battle 2.
+  `tools/vectors.py`, which finds the vector programs in the boot program, comes from Kaido Battle 2, `vu1-prepare-programs` from The Fast and the Furious, and the right count of them from Battle Gear 3.
   The way the memory card is written (`z-card-write`) comes from WRC: Rally Evolved.
   `strip-blocks`, `setup-pixels` and `draw-shortcuts` come from WRC 3, WRC 4 and The Fast and the Furious, with a fault found and a test written in Enthusia.
 - The `upstream-` patches are later ps2-native-recomp commits under MIT; each patch names its commits and authors.

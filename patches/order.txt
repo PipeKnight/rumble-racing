@@ -125,3 +125,4 @@ helper-wait.patch
 drawing-uploads.patch
 alarm-cancel.patch
 vu0-sums.patch
+vu1-prepare-programs.patch

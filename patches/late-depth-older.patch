@@ -1,0 +1,322 @@
+The sun test takes the values of one picture earlier, and the game no longer waits for the card
+
+late-depth.patch copies the depth values with which the game tests whether the sun is hidden, and waits for them where the game looks at them. That is the start of its
+next picture, when the card has often not finished the one before: two waits in every picture of a race. Now the game gets the values of the read before the last one, so the
+sun's glow goes and comes one picture later. The lag is always the same, and after a quick save or load the older reads do not count, so that two runs stay the same.
+The drawing thread hands the values on as soon as they are there. The game waits only when it is two pictures ahead of the card, and then only for the values it needs, not
+for all that is queued: otherwise a computer that is too slow makes two pictures at once and none in the next turn.
+The game also draws random numbers while the sun is visible, so loose effects (leaves, tyre smoke, a shake of the camera) and a trace of the sound come out differently; the cars do not.
+To compare pictures use PS2_THREADS=1 without --window: a window run that saves pictures has one thread only, and then this path is off.
+PS2_LATE_DEPTH_AGE=0 waits for the values of the last read, as before. Needs late-depth.patch and late-depth-places.patch.
+
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+index 530987f..f7b3903 100644
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -6672,7 +6672,8 @@ bool finish_download(std::uint32_t serial) {
+ struct LateCopy {
+     WGPUBuffer buffer = nullptr;
+     std::uint32_t pages[kLatePages] = {}, count = 0;
+-    bool ready = false, failed = false;
++    std::atomic<bool> ready{false}, failed{false};
++    WGPUSubmissionIndex submitted = 0;
+ } g_late_copy[kLateSlots];
+ 
+ void late_copy(std::uint32_t slot, const std::uint32_t *pages, std::uint32_t count) {
+@@ -6689,7 +6690,11 @@ void late_copy(std::uint32_t slot, const std::uint32_t *pages, std::uint32_t cou
+     WGPUCommandEncoder enc = wgpuDeviceCreateCommandEncoder(g_device, nullptr);
+     for (std::uint32_t i = 0; i < count; ++i) wgpuCommandEncoderCopyBufferToBuffer(enc, g_scale == 1 ? g_vram : g_scratch, pages[i], l.buffer, i * 8192u, 8192);
+     WGPUCommandBuffer cmd = wgpuCommandEncoderFinish(enc, nullptr);
++#ifdef __EMSCRIPTEN__
+     wgpuQueueSubmit(g_queue, 1, &cmd);
++#else
++    l.submitted = wgpuQueueSubmitForIndex(g_queue, 1, &cmd);
++#endif
+     wgpuCommandBufferRelease(cmd);
+     wgpuCommandEncoderRelease(enc);
+     l.count = count;
+@@ -6701,12 +6706,28 @@ void late_copy(std::uint32_t slot, const std::uint32_t *pages, std::uint32_t cou
+     wgpuBufferMapAsync(l.buffer, WGPUMapMode_Read, 0, kLatePages * 8192, cb);
+ }
+ 
++bool late_ready(std::uint32_t slot) {
++    const LateCopy &l = g_late_copy[slot];
++    if (l.ready || l.failed) return true;
++#ifdef __EMSCRIPTEN__
++    wgpuInstanceProcessEvents(g_instance);
++#else
++    wgpuDevicePoll(g_device, false, nullptr);
++#endif
++    return l.ready || l.failed;
++}
++
+ bool late_fetch(std::uint32_t slot, std::uint8_t *memory) {
+     LateCopy &l = g_late_copy[slot];
+     if (!l.count) return false;
+-    CountWait count;
+-    wt::Scope s(wt::kWait);
+-    while (!l.ready && !l.failed) pump();
++    if (!l.ready && !l.failed) {
++        CountWait count;
++        wt::Scope s(wt::kWait);
++#ifndef __EMSCRIPTEN__
++        wgpuDevicePoll(g_device, true, &l.submitted);  // for this copy, not for what was sent after it
++#endif
++        while (!l.ready && !l.failed) pump();
++    }
+     const auto *mapped = l.ready ? static_cast<const std::uint8_t *>(wgpuBufferGetConstMappedRange(l.buffer, 0, kLatePages * 8192)) : nullptr;
+     if (mapped)
+         for (std::uint32_t i = 0; i < l.count; ++i) std::memcpy(memory + l.pages[i], mapped + i * 8192u, 8192);
+diff --git a/runtime/src/gs/gpu/gpu.hpp b/runtime/src/gs/gpu/gpu.hpp
+index 79a9853..19f85ec 100644
+--- a/runtime/src/gs/gpu/gpu.hpp
++++ b/runtime/src/gs/gpu/gpu.hpp
+@@ -49,9 +49,10 @@ void download(std::uint8_t *memory, std::uint32_t offset = 0, std::uint32_t byte
+ bool download_async(std::uint8_t *memory, std::uint32_t offset, std::uint32_t bytes, std::uint32_t serial);
+ // Late depth values (gs.cpp): late_copy takes up to four pages of graphics memory as they are at this point of the drawing order and does not
+ // wait; late_fetch waits for them and puts them into `memory` at their places. One copy at a time in each slot.
+-constexpr std::uint32_t kLatePages = 4, kLateSlots = 2;
++constexpr std::uint32_t kLatePages = 4, kLateSlots = 8;  // two reads a picture, four pictures
+ void late_copy(std::uint32_t slot, const std::uint32_t *pages, std::uint32_t count);
+ bool late_fetch(std::uint32_t slot, std::uint8_t *memory);
++bool late_ready(std::uint32_t slot);  // whether late_fetch would not wait now
+ bool finish_download(std::uint32_t serial);
+ // The depth round trip: trip_save copies graphics memory offset..offset+bytes (every sample) into one of
+ // kTripSlots copies, trip_restore puts it back in place of the upload under way (false, and nothing done, unless that upload has had
+diff --git a/runtime/src/gs/gs.cpp b/runtime/src/gs/gs.cpp
+index ca1510f..49ea841 100644
+--- a/runtime/src/gs/gs.cpp
++++ b/runtime/src/gs/gs.cpp
+@@ -290,9 +290,10 @@ struct LateSource {
+     std::uint64_t buf = 0, pos = 0, reg = 0;
+     bool copied = false;  // graphics memory is copied, its values not yet taken out
+     bool claimed = false; // the game has read the whole rectangle: late_settle() gives g_late.bytes[place] the values
+-    std::uint32_t place = 0;
++    std::uint32_t place = 0, number = 0;  // which of the reads into that place
+ } g_late_sources[gpu::kLateSlots];
+ std::uint32_t g_late_last = 0;  // the slot of the newest copy
++std::uint32_t g_late_copies = 0;  // copies whose values are not yet taken out
+ void late_settle();
+ 
+ // The pages of a depth rectangle, 24 or 32 bits a pixel. Addresses wrap at the end of graphics memory, coordinates at 2048, as in read_pixel(): the
+@@ -326,7 +327,8 @@ void download_source(const State &s) {
+             const std::uint32_t slot = (g_late_last + 1) % gpu::kLateSlots;
+             if (g_late_sources[slot].copied || (g_late_sources[g_late_last].copied && !g_late_sources[g_late_last].claimed)) late_settle();
+             gpu::late_copy(slot, pages, n);
+-            g_late_sources[slot] = {s.bitbltbuf, s.trxpos, s.trxreg, true, false, 0};
++            g_late_sources[slot] = {s.bitbltbuf, s.trxpos, s.trxreg, true, false, 0, 0};
++            ++g_late_copies;
+             g_late_last = slot;
+             return;
+         }
+@@ -354,6 +356,7 @@ void exact_download() {
+ #ifdef PS2_GPU
+     if (LateSource &l = g_late_sources[g_late_last]; l.copied && !l.claimed) {  // the read turned out to be another one, or stopped half way
+         l.copied = false;
++        --g_late_copies;
+         if (!gpu::late_fetch(g_late_last, g_memory)) gpu::download(g_memory);
+     }
+     if (!g_transfer_stale) return;
+@@ -1932,8 +1935,13 @@ const std::vector<std::uint8_t> &trip_bytes(const TripTicket &ticket) {
+ // FIFO into a register that the game then stores itself, which is why main memory gets the values only at late_depth().
+ // Nothing else may look at them before: tools/depth_reads.py lists what does. PS2_LATE_DEPTH=0 waits at the read, as before. PS2_LATE_DEPTH=test
+ // leaves 0xA5 instead of zeros until the values are there, so that anything else that looks at them changes what the game does, counts the reads and
+-// says when a saved or loaded state had to wait for them. It needs the drawing thread (PS2_THREADS=1 without a window). Emulation thread only, except `bytes`.
++// says when a saved or loaded state had to wait for them. It needs the drawing thread (PS2_THREADS=1 without a window).
++// The game looks at the start of its next picture, when the card has often not drawn the one before. So it gets the values of the read before that one:
++// the sun goes and comes one picture later. The lag is always the same, so two runs with the same input stay the same. After a saved or loaded
++// state the reads before it do not count, so that both go on alike. PS2_LATE_DEPTH_AGE=0 waits for the values of the last read.
++// Emulation thread only, except `bytes`, `values`, `done` and `wanted`.
+ struct LateDepth {
++    static constexpr std::uint32_t kKept = 4;
+     std::uint8_t *home = nullptr;  // in main memory; none until late_depth() ran for the first time
+     std::uint32_t size = 0;
+     std::uint32_t step = 0;     // 0: one place, otherwise a second one this many bytes after `home`
+@@ -1941,13 +1949,46 @@ struct LateDepth {
+     std::uint32_t at = 0;       // the place that `open` is about
+     bool open = false;          // the transfer that began in a place goes on
+     bool test = false;
+-    alignas(16) std::uint8_t bytes[2][0x200];
++    std::uint32_t age = 1;       // how many reads before the last one
++    std::uint32_t reads[2] = {}, floor[2] = {};  // by place: complete reads so far; the first one that counts
++    alignas(16) std::uint8_t bytes[2][0x200];    // of a read that stopped half way
++    alignas(16) std::uint8_t values[2][kKept][0x200];  // by place and the last bits of the read's number, from the drawing thread
++    std::atomic<std::uint32_t> done[2] = {};     // by place: this many reads have their values
++    std::atomic<std::uint32_t> wanted[2] = {};   // by place: the emulation thread waits, or has waited, for this many
+ } g_late;
+ 
++// The game looks: waits until the read `number` of this place has its values. The drawing thread hands them on between two messages; the message
++// here only wakes it if it has nothing else to do. Waiting for that message would mean waiting for all that is drawn before it: a computer
++// that is too slow would then make two pictures at once and none in the next turn.
++void await_late(int place, std::uint32_t number) {
++    std::atomic<std::uint32_t> &done = g_late.done[place];
++    if (done.load(std::memory_order_acquire) > number) return;
++    g_late.wanted[place].store(number + 1, std::memory_order_release);
++    queue::post(queue::kLateDepthNow, static_cast<std::uint32_t>(place) + 1, number, nullptr, 0);
++    for (std::uint32_t now = done.load(std::memory_order_acquire); now <= number; now = done.load(std::memory_order_acquire)) queue::wait(done, now, queue::Wait::Download);
++}
++
++void look_late_depth() {
++    g_late.open = false;
++    if (static std::uint64_t last = 0; g_late.test) {
++        if (frames_run() > last + 50) std::fprintf(stderr, "[late-depth] frame %llu: the game looks at the values again\n", static_cast<unsigned long long>(frames_run()));
++        last = frames_run();
++    }
++    for (int place = 0; place < 2; ++place) {
++        if (!g_late.taken[place]) continue;
++        const std::uint32_t last = g_late.reads[place] - 1, number = last - std::min(g_late.age, last - g_late.floor[place]);
++        await_late(place, number);
++        std::memcpy(g_late.home + place * g_late.step, g_late.values[place][number % LateDepth::kKept], g_late.size);
++        g_late.taken[place] = 0;
++    }
++}
++
+ bool take_late(std::uint8_t *data, std::uint32_t offset, std::uint32_t bytes) {
+     if (!offset && (data == g_late.home || (g_late.step && data == g_late.home + g_late.step))) {
+         const std::uint32_t place = data == g_late.home ? 0 : 1, other = g_late.taken[1 - place];
+-        if (g_late.taken[place] || (other && other < g_late.size)) finish_late_depth();
++        const auto part = [](std::uint32_t taken) { return taken && taken < g_late.size; };
++        if (part(g_late.taken[place]) || part(other) || (g_late.taken[place] && !g_late.age)) finish_late_depth();
++        g_late.taken[place] = 0;  // the game never looked at the read before
+         g_late.at = place;
+         g_late.open = g_shadow_download.active && g_shadow_download.qwords * 16 == g_late.size;
+     }
+@@ -1956,7 +1997,7 @@ bool take_late(std::uint8_t *data, std::uint32_t offset, std::uint32_t bytes) {
+     std::memset(data, g_late.test ? 0xA5 : 0, bytes);
+     taken += bytes;
+     if (taken == g_late.size) {
+-        queue::post(queue::kLateDepth, g_late.at, 0, nullptr, 0);
++        queue::post(queue::kLateDepth, g_late.at, g_late.reads[g_late.at]++, nullptr, 0);
+         static std::uint32_t reads = 0;
+         if (g_late.test && ++reads % 50 == 1) std::fprintf(stderr, "[late-depth] frame %llu: read %u came late\n", static_cast<unsigned long long>(frames_run()), reads);
+     }
+@@ -1965,10 +2006,12 @@ bool take_late(std::uint8_t *data, std::uint32_t offset, std::uint32_t bytes) {
+ 
+ bool finish_late_depth() {
+     g_late.open = false;
++    for (int place = 0; place < 2; ++place) g_late.floor[place] = g_late.reads[place];
+     if (!g_late.taken[0] && !g_late.taken[1]) return false;
++    for (int place = 0; place < 2; ++place)
++        if (g_late.taken[place] == g_late.size) await_late(place, g_late.reads[place] - 1);
+     const std::uint32_t seen = g_downloads.load();
+     std::uint32_t posts = 0;
+-    if (g_late.taken[0] == g_late.size || g_late.taken[1] == g_late.size) queue::post(queue::kLateDepthNow, 0, 0, nullptr, 0), ++posts;
+     for (int place = 0; place < 2; ++place)
+         if (g_late.taken[place] && g_late.taken[place] < g_late.size) {  // in the middle of the read: the values so far, as an ordinary read, and the game's next piece is one too
+             const std::uintptr_t target = reinterpret_cast<std::uintptr_t>(g_late.bytes[place]);
+@@ -1976,18 +2019,25 @@ bool finish_late_depth() {
+         }
+     for (std::uint32_t now = g_downloads.load(); now - seen < posts; now = g_downloads.load()) queue::wait(g_downloads, now, queue::Wait::Download);
+     for (int place = 0; place < 2; ++place) {
+-        if (g_late.taken[place]) std::memcpy(g_late.home + place * g_late.step, g_late.bytes[place], g_late.taken[place]);
++        if (g_late.taken[place]) std::memcpy(g_late.home + place * g_late.step, g_late.taken[place] == g_late.size ? g_late.values[place][(g_late.reads[place] - 1) % LateDepth::kKept] : g_late.bytes[place], g_late.taken[place]);
+         g_late.taken[place] = 0;
+     }
+     return true;
+ }
+ 
++// Drawing thread: the read `number` of this place has its values.
++void late_done(std::uint32_t place, std::uint32_t number) {
++    g_late.done[place].store(number + 1, std::memory_order_release);
++    queue::notify(g_late.done[place]);
++}
++
+ // Drawing thread: the game has read the whole rectangle into this place.
+-void late_read(std::uint32_t place) {
++void late_read(std::uint32_t place, std::uint32_t number) {
+ #ifdef PS2_GPU
+     if (LateSource &l = g_late_sources[g_late_last]; l.copied && !l.claimed) {
+         l.claimed = true;
+         l.place = place;
++        l.number = number;
+         g_transfer.x = 0;  // as after reading the last pixel
+         g_transfer.y = static_cast<std::uint32_t>(l.reg >> 32) & 0xFFFu;
+         g_transfer.active = false;
+@@ -1995,21 +2045,42 @@ void late_read(std::uint32_t place) {
+     }
+ #endif
+     exact_download();
+-    render_read_image(g_late.bytes[place], g_late.size / 16);
++    render_read_image(g_late.values[place][number % LateDepth::kKept], g_late.size / 16);
++    late_done(place, number);
+ }
+ 
+ #ifdef PS2_GPU
+ namespace {
+-void late_settle() {
++// How far: all copies, those up to a read of a place, or those that have arrived.
++template <class More> void settle_while(More &&more) {
+     for (std::uint32_t k = 1; k <= gpu::kLateSlots; ++k) {  // the oldest first
+         const std::uint32_t slot = (g_late_last + k) % gpu::kLateSlots;
+         LateSource &l = g_late_sources[slot];
+         if (!l.copied) continue;
++        if (!more(slot)) return;
+         l.copied = false;
++        --g_late_copies;
+         if (!gpu::late_fetch(slot, g_memory)) std::fprintf(stderr, "[late-depth] the copy of graphics memory did not arrive\n");
+-        if (l.claimed) trip::decode_rect(l.buf, l.pos, l.reg, g_late.bytes[l.place], g_late.size);  // otherwise nobody read it
++        if (!l.claimed) continue;  // nobody read it
++        trip::decode_rect(l.buf, l.pos, l.reg, g_late.values[l.place][l.number % LateDepth::kKept], g_late.size);
++        late_done(l.place, l.number);
+     }
+ }
++
++void late_settle() { settle_while([](std::uint32_t) { return true; }); }
++
++// Takes out what has arrived, so that the game finds it without asking. Between the messages of the emulation thread, at most every 0.2 ms, or every
++// 0.02 ms while the game waits.
++void late_arrived() {
++    static std::chrono::steady_clock::time_point last, next;
++    const auto now = std::chrono::steady_clock::now();
++    bool waits = false;
++    for (int place = 0; place < 2; ++place) waits |= g_late.wanted[place].load(std::memory_order_acquire) > g_late.done[place].load(std::memory_order_relaxed);
++    if (now < next && !(waits && now >= last + std::chrono::microseconds(20))) return;
++    last = now;
++    next = now + std::chrono::microseconds(200);
++    settle_while([](std::uint32_t slot) { return g_late_sources[slot].claimed && gpu::late_ready(slot); });
++}
+ }  // namespace
+ #endif
+ 
+@@ -2470,6 +2541,9 @@ Rendered render_pending(const std::function<void(const DisplayRegs &)> &on_prese
+     for (std::uint32_t n = 1; queue::render().peek(h, payload); ++n) {
+         trip::serve_all();  // a thread that touched a depth download's memory waits for its bytes
+         if (!(n & 7u) && std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() > budget_ms) return Rendered::busy;
++#ifdef PS2_GPU
++        if (g_late_copies) late_arrived();
++#endif
+         bool presented = false;
+         hitch::Clock::time_point step_start{};
+         double step_cpu = 0;
+@@ -2512,13 +2586,11 @@ Rendered render_pending(const std::function<void(const DisplayRegs &)> &on_prese
+             queue::notify(g_downloads);
+             break;
+         }
+-        case queue::kLateDepth: late_read(h.arg0); break;
++        case queue::kLateDepth: late_read(h.arg0, h.arg1); break;
+         case queue::kLateDepthNow:
+ #ifdef PS2_GPU
+-            late_settle();
++            settle_while([&](std::uint32_t) { return g_late.done[h.arg0 - 1].load(std::memory_order_relaxed) <= h.arg1; });
+ #endif
+-            g_downloads.fetch_add(1);
+-            queue::notify(g_downloads);
+             break;
+         case queue::kDownloadTrip: {
+ #ifdef PS2_GPU
+@@ -2741,12 +2813,14 @@ void state(ps2::state::Stream &s) {
+ 
+ void ps2::late_depth(std::uint32_t address, std::uint32_t bytes, std::uint32_t step) {
+     if (gs::g_late.home) {
+-        gs::finish_late_depth();
++        if (gs::g_late.age) gs::look_late_depth();
++        else gs::finish_late_depth();
+         return;
+     }
+     static const bool off = [] {
+         const char *v = std::getenv("PS2_LATE_DEPTH");
+         gs::g_late.test = v && std::strcmp(v, "test") == 0;
++        if (const char *age = std::getenv("PS2_LATE_DEPTH_AGE")) gs::g_late.age = std::min<std::uint32_t>(static_cast<std::uint32_t>(std::atoi(age)), gs::LateDepth::kKept - 2);
+         return v && std::strcmp(v, "0") == 0;
+     }();
+     if (off || !gs::queue::active() || bytes > sizeof gs::g_late.bytes[0] || address > kRamSize - bytes - step) return;

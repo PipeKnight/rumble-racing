@@ -83,6 +83,29 @@ class Player(unittest.TestCase):
         self.assertIn("PS2_PAD_LIST=str(PAD_LIST)", (ROOT / "tools/desktop.py").read_text(encoding="utf-8"))
         self.assertIn((ROOT / "third_party/gamecontrollerdb/COMMIT").read_text(encoding="utf-8").strip(), (ROOT / "README.md").read_text(encoding="utf-8"))
 
+    def test_launcher_gets_the_session_log(self):
+        """RecompLauncher sends what a program prints with a player's report: the session log has to be in it, the end of a long one too."""
+        import desktop
+        from unittest import mock
+        def printed(chunks, environ, limit=1000):
+            out = io.StringIO()
+            with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ, environ), contextlib.redirect_stdout(out):
+                log = Path(temp) / "session.log"
+                with log.open("wb", buffering=0) as stream, desktop.shown(log, every=.02, limit=limit):
+                    for chunk in chunks:
+                        stream.write(chunk)
+                        time.sleep(.06)
+            return out.getvalue()
+        launcher = {"RECOMPLAUNCHER": "1"}
+        self.assertEqual(printed([b"card\n", b"caf\xc3\xa9 \xff\n", b"end\n"], launcher), "card\ncaf? ?\nend\n")
+        self.assertEqual(printed([b"card\n", b"end\n"], {"RECOMPLAUNCHER": ""}), "")
+        long = printed([b"card\n" + b"a" * 995, b"b" * 5000, b"end\n"], launcher)
+        self.assertTrue(long.startswith("card\na") and long.endswith("bbb\nend\n".replace("\nend", "end")) and "[...]" in long, long[-40:])
+        self.assertLess(len(long), 1300)
+        self.assertTrue(printed([b"c" * 1100], launcher).endswith("c" * 1100))  # only a little over: nothing left out
+        with mock.patch("builtins.print", side_effect=BrokenPipeError):
+            printed([b"card\n"], launcher)  # the launcher is gone, the game goes on
+
     def test_play_opens_the_game(self):
         """RecompLauncher's "Straight to Game". True only while the start never builds or asks; tools/check_start.py looks at the windows."""
         start = json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))["start"]

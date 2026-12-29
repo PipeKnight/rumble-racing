@@ -14,6 +14,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
+import view
 
 
 def picture(path):
@@ -60,6 +61,7 @@ def main():
     parser.add_argument("--env", action="append", default=[], metavar="NAME=VALUE")
     parser.add_argument("--drive", help="arguments for drive.py, which then controls the pad")
     parser.add_argument("--arg", action="append", default=[])
+    parser.add_argument("--squeeze", type=float, help="width of the 3D view, see tools/view.py: 0.75 is what --widescreen of the program sets")
     args = parser.parse_args()
     work = args.work.resolve()
     folder = work / "probes" / args.name
@@ -86,6 +88,9 @@ def main():
     if args.card:
         shutil.copyfile(args.card, folder / "card.ps2")
         command += ["--memcard", "card.ps2"]
+    if args.squeeze:
+        (folder / "view.txt").write_text(view.values(args.squeeze))
+        command += ["--patches", folder / "view.txt", *(["--widescreen"] if args.squeeze != view.ORIGINAL else [])]
     env = {k: v for k, v in os.environ.items() if not k.startswith("PS2_")}
     env.update(PS2_GS="cpu", PS2_VU_INTERPRET="1", PS2_EE_LIVE="0")
     env.update(item.split("=", 1) for item in args.env)

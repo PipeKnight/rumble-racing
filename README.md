@@ -54,6 +54,8 @@ quick saves and logs are kept in the data folder: `%LOCALAPPDATA%\RumbleRacingRe
 - Two players need a controller each, or one controller and the keyboard: F1, Change keys, Gamepad buttons, Controllers gives the controller to player 2 or swaps the players.
 - `--controls racing-triggers` puts accelerator and brake on the triggers. L2 and R2 are then Back with a bumper, which is awkward for
   stunts, so the classic layout is the default.
+- `--widescreen`, or the setting "Picture format" in RecompLauncher, shows the game in 16:9: more to see at both sides. The race display, the texts, the menus and the films are stretched. A quick save
+  keeps the format it was made in until the next race begins.
 - `--help` lists every option.
 
 ## Developing (Linux x64)
@@ -98,7 +100,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   `tools/vectors.py`, which finds the vector programs in the boot program, comes from Kaido Battle 2, `vu1-prepare-programs` from The Fast and the Furious, and the right count of them from Battle Gear 3.
   `shown()` in `tools/desktop.py`, which gives the session log to the launcher, comes from WRC 3.
   The test for starts without a usable input comes from R: Racing Evolution, the empty input of the EXE and its test from Kaido Battle 2.
-  `sound-device-back` comes from Kaido Battle 2, after a finding in the same project.
+  `sound-device-back` comes from Kaido Battle 2, with a correction from R: Racing Evolution; the finding is João Alano's (gt4-staticrecomp `32001af`, MIT, no code taken).
   `old-compiler-last` comes from WRC: Rally Evolved.
   `vu1-processor-cleanup` comes from Racing Battle and `vu1-add-immediate-guard` from WRC 3.
   `start-hint-picture` comes from Bomberman Kart.
@@ -107,6 +109,8 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   `strip-blocks`, `setup-pixels` and `draw-shortcuts` come from WRC 3, WRC 4 and The Fast and the Furious, with a fault found and a test written in Enthusia.
 - The button layouts of controllers that SDL does not know come from the community's [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB)
   at commit `70f82c2cf9390c3f0add552eb36b60d360c4f91d`, unchanged, under the [zlib licence](third_party/gamecontrollerdb/LICENSE). `pad-list` comes from Initial D Special Stage and Bomberman Kart.
+- The place for the 16:9 view (one instruction, see `tools/view.py`) comes from the patch for this disc in the PCSX2 project's collection, [pcsx2_patches](https://github.com/PCSX2/pcsx2_patches)
+  (`SLUS-20174_2F5354BE.pnach`, commit `9390265b07`). That collection had no licence on 29 December 2026. `tools/check_wide.py` comes from Kaido Battle 2.
 - The `upstream-` patches are later ps2-native-recomp commits under MIT; each patch names its commits and authors.
 - `vu-xgkick-delay` and `iop-start-args` are later fixes of ps2-native-recomp by ripsnort (`ae0af58a` and `9b54f04f`, MIT), fitted to
   the revision used here.

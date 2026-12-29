@@ -20,14 +20,19 @@ EXPECTED = {"e3c2c19b5fdeeac9fb1f5a9b893346e7892e564796fa2f74fc40ae17a8ade594": 
 # the program need not wait for the graphics card at the read.
 LATE_DEPTH = {"e3c2c19b5fdeeac9fb1f5a9b893346e7892e564796fa2f74fc40ae17a8ade594": "1BBCA0,2451D0,A0,100"}
 
+# Instructions that depend on a value in memory: address, the other instruction, the place of a 16-bit value and the value that chooses it, for tools/view.py.
+# Here the place is the instruction itself, so writing the other one to memory, as a patch for an emulator does, is enough.
+SWITCHED = {"e3c2c19b5fdeeac9fb1f5a9b893346e7892e564796fa2f74fc40ae17a8ade594": "154984 3C023F40 154984 3F40"}
+
 
 def fingerprint(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def translate(tool, elf, output, entries=None, late=None):
+def translate(tool, elf, output, entries=None, late=None, switched=None):
     shutil.rmtree(output, ignore_errors=True)
-    command = [tool, elf, "--out", output, *(["--entries", entries] if entries else []), *(["--late-depth", late] if late else [])]
+    command = [tool, elf, "--out", output, *(["--entries", entries] if entries else []), *(["--late-depth", late] if late else []),
+               *(["--toggles", switched] if switched else [])]
     report = subprocess.check_output([str(c) for c in command], text=True, stdin=subprocess.DEVNULL)
     print(report, end="", flush=True)
     rejected = re.search(r"rejected seeds (\d+)", report)
@@ -72,7 +77,9 @@ def main():
         addresses = {int(line, 16) for line in args.entries.read_text().split()} if args.entries else set()
     entries = args.game / "entries.txt"
     entries.write_text("".join(f"0x{pc:08X}\n" for pc in sorted(addresses)))
-    translate(args.translator, elf, staged, entries if addresses else None, LATE_DEPTH.get(fingerprint(elf)))
+    switched = args.game / "switched.txt"
+    switched.write_text(SWITCHED.get(fingerprint(elf), "") + "\n")
+    translate(args.translator, elf, staged, entries if addresses else None, LATE_DEPTH.get(fingerprint(elf)), switched)
     registered = labels(staged)
     missing = ({struct.unpack_from("<I", elf.read_bytes(), 24)[0]} | addresses) - registered
     if missing:

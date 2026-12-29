@@ -41,6 +41,15 @@
         {"label": "Classic", "args": ["--controls", "classic"]},
         {"label": "Racing triggers (stunts: Back + right bumper)", "args": ["--controls", "racing-triggers"]}
       ]
+    },
+    {
+      "id": "picture-format",
+      "label": "Picture format",
+      "in": "args",
+      "choices": [
+        {"label": "4:3, as on the PS2", "args": []},
+        {"label": "16:9, wider view, but the race display and menus are stretched", "args": ["--widescreen"]}
+      ]
     }
   ],
   "saves": ["{data}/RumbleRacing.ps2", "{data}/keys.ini"],

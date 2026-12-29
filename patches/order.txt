@@ -129,3 +129,4 @@ vu1-prepare-programs.patch
 pad-list.patch
 late-depth-older.patch
 sound-device-back.patch
+old-compiler-last.patch

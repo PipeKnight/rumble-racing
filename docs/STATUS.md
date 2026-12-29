@@ -2,6 +2,32 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-30 · Next version: less waiting for the graphics card, 16:9, sound that comes back
+
+A player with a six-core Xeon from 2014 and an RX 5500 XT reported short slow stretches at 4x and asked for 16:9. The report showed about 100 waits a second for values from the graphics card.
+
+- **The waits** come from the test whether the sun is hidden. 1.0.0 already waits for its values only where the game looks at them, but that is the start of the next picture, and the card has often not finished the one before.
+  `late-depth-older` gives the game the values of one picture earlier. A first form made pictures in uneven pairs on a computer that is too slow, because it waited for all that was queued; the form here wakes the game as soon as its values are there.
+- Time from one emulated frame to the next in a race start, limited to the normal speed, four slow cores, a shared graphics card, four rounds in turn; all else is the next version in each. Only the comparison counts:
+
+  | | Waiting as in 1.0.0 | First form | Now |
+  | --- | --- | --- | --- |
+  | 4x, mean | 37.4 ms | 32.5 ms | 29.6 ms |
+  | 4x, slowest 1 % | 64 ms | 89 ms | 50 ms |
+  | 6x, mean | 61.7 ms | 59.9 ms | 58.7 ms |
+  | Waits in 500 pictures at 4x | about 820 | 0 | 0 |
+
+- What changes: 1,170 pictures in a row with the sun being covered and coming out. The glow comes and goes one picture later, by eye not to be seen. Leaves, tyre smoke and a shake of the camera come out differently, and the sound by mostly less than 1 % of
+  its loudness, because the game draws random numbers while the sun is visible. The race stays the same: the records of all eight cars are equal at five moments up to 73 seconds after the start. A card that answers late on purpose changes none of the 1,170 pictures.
+- With the values of the last read (`PS2_LATE_DEPTH_AGE=0`) the sound of 133 seconds is the same byte for byte as in 1.0.1, and pictures differ in single pixels only (at most 256 of 229,376 clearly), from the `vu1-` patches.
+- **A trap in my earlier comparisons:** a window run that saves pictures draws with one thread, and the path for the sun's values is then off. Pictures that were compared that way say nothing about it. The mode `PS2_THREADS=1` without a window is the right one.
+- **16:9:** seen from power-on into a race for one and for two players with the software renderer, and for one player on a graphics card at 2x. Nothing is missing at the edges, compared with a still wider view. Race display, texts, menus and films are stretched. A race can
+  develop differently in the two formats, so a recording repeats exactly only in its own format.
+- **Vector programs:** over 113,000 pictures of recorded drives met none that the setup had not prepared.
+- **Sound:** a sound server that is killed and restarted, starts late, freezes, loses its device, or never comes back until the game ends: the sound returns where it can, and the game always ends normally.
+- The whole setup from the disc (71 vector programs) and the tests of all patches pass, under Linux.
+- Not checked: this version on Windows, on AMD and Intel cards, in full screen with 16:9, and by ear. `dxc-cache` and `old-compiler-last` were tested with their test programs only.
+
 ## After 1.0.1
 
 1.0.1 was released on 29 December 2026 from 20896cf. The next version is 1.0.2.

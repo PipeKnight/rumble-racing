@@ -1,0 +1,24 @@
+The note at the start waits for the first picture
+
+start-hint.patch counts pictures before it shows "F1: menu and quit", also those in which the console's screen is still off. The note is drawn over the
+game's picture, so before the first one it could go by unseen.
+
+From my Bomberman Kart port (start-hint.patch in 33b159f).
+
+Test: ps2padtest; a start from power-on in the window.
+
+diff --git a/host/window.cpp b/host/window.cpp
+index 23db9a0..25c4125 100644
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -1622,7 +1622,9 @@ void show_notice() {
+ #endif
+     static start_hint::Hint hint;
+     static const bool hint_wanted = ps2::os::env("PS2_START_HINT") != "0";
+-    if (g_window && hint.due(hint_wanted, g_menu.is_open(), !g_note_text.empty())) {
++    // Notes are drawn over the game's picture. Before the first one nobody would see it.
++    const bool picture = ps2::render_extent::current.load(std::memory_order_relaxed) || g_tex_w;
++    if (g_window && hint.due(hint_wanted, g_menu.is_open(), !picture || !g_note_text.empty())) {
+         std::fprintf(stderr, "[window] the player is told: %s\n", start_hint::kText);
+         g_note_text = start_hint::kText;
+         g_note_until = SDL_GetTicks() + start_hint::kMilliseconds;

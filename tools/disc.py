@@ -127,6 +127,7 @@ def inspect(path):
         raise ValueError(f"Unexpected video mode {config['VMODE']}")
     if "/GLBLDATA.PS2" not in image.files or not any(f.startswith("/DATA/") for f in image.files):
         raise ValueError("Missing Rumble Racing data files")
+    complete(image)
     digest = lambda data: hashlib.sha256(data).hexdigest()
     code = {f: digest(image.get(f)) for f, (_, size) in sorted(image.files.items())
             if size <= 8 << 20 and (f.endswith(".IRX") or image.get(f)[:4] == b"\x7fELF")}
@@ -135,6 +136,15 @@ def inspect(path):
         "volume_sectors": image.sectors, "image_sectors": image.size // 2048,
         "files": len(image.files), "boot": boot, "program": name, "sha256": digest(program), "entry": struct.unpack_from("<I", program, 24)[0],
         "code": code}
+
+
+def complete(image):
+    """A copy that was cut off still starts, and the game waits for ever for the first film or track behind its end. The size that the disc states is
+    no measure: a good copy may leave out the empty sectors at its end."""
+    here, (needed, name) = image.size // 2048, max((start + (size + 2047) // 2048, name) for name, (start, size) in image.files.items() if size)
+    if needed > here:
+        raise ValueError(f"This disc image is incomplete: it ends after {here * 2048 / 1e6:.0f} MB, but {name} reaches to {needed * 2048 / 1e6:.0f} MB. "
+                         "Copy the disc or the image again")
 
 
 def known(report):

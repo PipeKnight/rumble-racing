@@ -74,6 +74,15 @@ class Player(unittest.TestCase):
         self.assertEqual(set(found.values()), {bytes(code).ljust(16384, b"\0")})
         self.assertEqual(list(vectors.images(b"")), [])
 
+    def test_controller_list_is_packed_and_named_to_the_game(self):
+        import desktop
+        import package
+        for name in (desktop.PAD_LIST.relative_to(ROOT).as_posix(), *(f"third_party/gamecontrollerdb/{n}" for n in ("LICENSE", "COMMIT"))):
+            self.assertIn(name, package.TOOLS)
+            self.assertTrue((ROOT / name).is_file())
+        self.assertIn("PS2_PAD_LIST=str(PAD_LIST)", (ROOT / "tools/desktop.py").read_text(encoding="utf-8"))
+        self.assertIn((ROOT / "third_party/gamecontrollerdb/COMMIT").read_text(encoding="utf-8").strip(), (ROOT / "README.md").read_text(encoding="utf-8"))
+
     def test_play_opens_the_game(self):
         """RecompLauncher's "Straight to Game". True only while the start never builds or asks; tools/check_start.py looks at the windows."""
         start = json.loads((ROOT / "recomplauncher.json").read_text(encoding="utf-8"))["start"]

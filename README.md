@@ -50,7 +50,7 @@ quick saves and logs are kept in the data folder: `%LOCALAPPDATA%\RumbleRacingRe
 - In the game's Configuration 1 Cross accelerates, Square brakes, L1 and L2 use the power-ups, R2 with a direction does stunts in the air
   and Select puts the car back on the track.
 - A new memory card has to be formatted once: Game Options, Load and Save, Memory Card (PS2), then Yes. The questions about saving start on No.
-- A controller that the game does not know by its model joins when you press a button on it. **F1**, Change keys swaps wrong buttons.
+- Controllers are known by their model, many of them through the community's list. One that is not known joins when you press a button on it. **F1**, Change keys swaps wrong buttons.
 - Two players need a controller each, or one controller and the keyboard: F1, Change keys, Gamepad buttons, Controllers gives the controller to player 2 or swaps the players.
 - `--controls racing-triggers` puts accelerator and brake on the triggers. L2 and R2 are then Back with a bumper, which is awkward for
   stunts, so the classic layout is the default.
@@ -98,6 +98,8 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   `tools/vectors.py`, which finds the vector programs in the boot program, comes from Kaido Battle 2, `vu1-prepare-programs` from The Fast and the Furious, and the right count of them from Battle Gear 3.
   The way the memory card is written (`z-card-write`) comes from WRC: Rally Evolved.
   `strip-blocks`, `setup-pixels` and `draw-shortcuts` come from WRC 3, WRC 4 and The Fast and the Furious, with a fault found and a test written in Enthusia.
+- The button layouts of controllers that SDL does not know come from the community's [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB)
+  at commit `70f82c2cf9390c3f0add552eb36b60d360c4f91d`, unchanged, under the [zlib licence](third_party/gamecontrollerdb/LICENSE). `pad-list` comes from Initial D Special Stage and Bomberman Kart.
 - The `upstream-` patches are later ps2-native-recomp commits under MIT; each patch names its commits and authors.
 - `vu-xgkick-delay` and `iop-start-args` are later fixes of ps2-native-recomp by ripsnort (`ae0af58a` and `9b54f04f`, MIT), fitted to
   the revision used here.

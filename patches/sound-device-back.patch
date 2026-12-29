@@ -1,0 +1,488 @@
+Sound comes back after its device was lost
+
+By PipeKnight, after a report and a correction in moesuito/gt4-staticrecomp (João Alano, commit 32001af, MIT; no code taken: that program uses waveOut,
+this one SDL). A headset switched off, a cable pulled or a sound server restarted left the game without sound until its next start. SDL says that the
+device is gone, and nobody listened. Now the game goes on by its frame clock, and a helper thread opens the default device again as soon as there is
+one. A game started without any device gets its sound the same way. SDL2 may be sdl2-compat on SDL3, which moves the sound to another device itself but
+stays silent after a restart of the sound server and says so only as "device 0": then the sound system starts from new if no device opens any more.
+Test: ninja ps2sounddevicetest (no game data, no device).
+
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index a1b5d2f..944ff83 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -211,6 +211,9 @@ if(NOT EMSCRIPTEN)
+     if(WIN32)
+         target_link_libraries(ps2iopcurrenttest PRIVATE synchronization)
+     endif()
++    # a lost sound device comes back (host/sound_device.hpp), no game, no device and no runtime needed: ninja ps2sounddevicetest
++    add_executable(ps2sounddevicetest EXCLUDE_FROM_ALL tests/sound_device.cpp)
++    target_link_libraries(ps2sounddevicetest PRIVATE pthread)
+     # the emulation thread's big stack (host/big_stack_thread.hpp), no game and no runtime needed: ninja ps2bigstacktest
+     add_executable(ps2bigstacktest EXCLUDE_FROM_ALL tests/big_stack.cpp)
+     target_link_libraries(ps2bigstacktest PRIVATE pthread)
+diff --git a/host/sound_device.hpp b/host/sound_device.hpp
+new file mode 100644
+index 0000000..bf3a9ef
+--- /dev/null
++++ b/host/sound_device.hpp
+@@ -0,0 +1,139 @@
++#pragma once
++// Keeps the game's sound when its device goes away: a headset switched off, a cable pulled, a driver or sound server that restarts. The game
++// goes on without sound (the frame clock paces it) and this opens the system's default device again as soon as there is one.
++// Opening a device can take long, so a thread of its own does it and the game never waits for it.
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <memory>
++#include <thread>
++#include <utility>
++
++namespace ps2sound {
++
++// Backend: std::uint32_t open() (a paused device, or 0), void close(std::uint32_t), bool alive() (does any device still open?), void restart()
++// (the sound system from new; a sound server that came back needs it). They run on the helper thread, one after the other.
++template <class Backend>
++class DeviceKeeper {
++public:
++    enum class Change { none, gone, back };
++
++    explicit DeviceKeeper(Backend backend = {}) : m_backend(std::move(backend)) {}
++    DeviceKeeper(const DeviceKeeper &) = delete;
++    DeviceKeeper &operator=(const DeviceKeeper &) = delete;
++    ~DeviceKeeper() { stop(); }
++
++    // Any thread: the system says that this open device is gone, or that a device is new.
++    void removed(std::uint32_t id) { if (id) m_removed.store(id, std::memory_order_release); }
++    void arrived() { m_arrived.store(true, std::memory_order_release); }
++    // Any thread: some device is gone, and the system does not say whether it was this one. SDL3 below sdl2-compat does that: it moves the sound
++    // to the next default device by itself, but plays into nothing for ever when the sound server itself was restarted.
++    void suspect() { m_suspect.store(true, std::memory_order_release); }
++    // Before the first poll: there was no device at the start.
++    void missing() { m_without = true; }
++
++    // The game's thread, once per picture; never waits. `device` is the open one and becomes 0 with `gone` and the new one with `back`.
++    Change poll(double now, std::uint32_t &device) {
++        if (m_job && !m_job->done.load(std::memory_order_acquire)) return Change::none;  // one thread at a time in the sound system
++        if (const std::uint32_t id = m_removed.exchange(0, std::memory_order_acq_rel); id && id == device) {
++            device = 0;
++            m_without = true;
++            m_tries = 0;
++            start(id, false);
++            return Change::gone;
++        }
++        if (!m_without) return look(now, device);
++        if (m_job) {
++            m_thread.join();
++            const std::uint32_t id = std::exchange(m_job, nullptr)->device;
++            if (id) {
++                device = id;
++                m_without = false;
++                m_arrived.store(false, std::memory_order_relaxed);
++                return Change::back;
++            }
++            m_next = now + (++m_tries < 30 ? 2.0 : 10.0);
++            m_quiet = now + 1.0;  // a restarted sound system announces its old devices again
++        } else if (m_next == 0.0) {
++            m_next = now + 2.0;
++        }
++        if (now >= m_next || (now >= m_quiet && m_arrived.exchange(false, std::memory_order_acq_rel))) start(0, false);
++        return Change::none;
++    }
++
++    // At the end of the game. A device that nobody took is closed; an attempt that hangs is left behind after a second. False then: its thread
++    // is still inside the sound system, which must not be taken down under it. Without a device an attempt can take that long.
++    bool stop() {
++        if (!m_job) return true;
++        for (int i = 0; i < 100 && !m_job->done.load(std::memory_order_acquire); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
++        const bool ended = m_job->done.load(std::memory_order_acquire);
++        if (ended) {
++            m_thread.join();
++            if (m_job->device) m_backend.close(m_job->device);
++        } else {
++            m_thread.detach();
++        }
++        m_job = nullptr;
++        return ended;
++    }
++
++private:
++    struct Job {
++        std::atomic<bool> done{false};
++        std::uint32_t device = 0;
++        bool alive = true;
++    };
++
++    // One device is gone, maybe this one: a second later, when the system had the time to move the sound, ask whether any device still opens.
++    Change look(double now, std::uint32_t &device) {
++        if (m_job) {
++            m_thread.join();
++            if (std::exchange(m_job, nullptr)->alive || !device) return Change::none;
++            const std::uint32_t old = std::exchange(device, 0);
++            m_without = true;
++            m_tries = 0;
++            start(old, true);
++            return Change::gone;
++        }
++        if (m_suspect.exchange(false, std::memory_order_acq_rel) && m_look == 0.0) m_look = now + 1.0;
++        if (m_look == 0.0 || now < m_look) return Change::none;
++        m_look = 0.0;
++        if (!device) return Change::none;
++        m_job = std::make_shared<Job>();
++        m_thread = std::thread([job = m_job, backend = m_backend]() mutable {
++            job->alive = backend.alive();
++            job->done.store(true, std::memory_order_release);
++        });
++        return Change::none;
++    }
++
++    // `dead`: opening would succeed and play into nothing, so the sound system starts from new first.
++    void start(std::uint32_t old, bool dead) {
++        stop();
++        m_job = std::make_shared<Job>();
++        m_thread = std::thread([job = m_job, backend = m_backend, old, dead]() mutable {
++            if (old) backend.close(old);
++            if (dead) backend.restart();
++            job->device = backend.open();
++            if (!job->device) {
++                backend.restart();
++                job->device = backend.open();
++            }
++            job->done.store(true, std::memory_order_release);
++        });
++    }
++
++    Backend m_backend;
++    std::atomic<std::uint32_t> m_removed{0};
++    std::atomic<bool> m_arrived{false};
++    std::atomic<bool> m_suspect{false};
++    bool m_without = false;
++    int m_tries = 0;
++    double m_next = 0.0;
++    double m_quiet = 0.0;
++    double m_look = 0.0;
++    std::shared_ptr<Job> m_job;
++    std::thread m_thread;
++};
++
++} // namespace ps2sound
+diff --git a/host/window.cpp b/host/window.cpp
+index d9b4274..23db9a0 100644
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -17,6 +17,7 @@
+ #include <SDL_syswm.h>
+ #include "frame_clock.hpp"
+ #include "start_sdl.hpp"
++#include "sound_device.hpp"
+ #ifdef __APPLE__
+ #include <SDL_metal.h>
+ #include <mach/mach.h>
+@@ -117,6 +118,33 @@ SDL_MetalView g_metal_view = nullptr;
+ SDL_Renderer *g_renderer = nullptr;
+ SDL_Texture *g_texture = nullptr;
+ SDL_AudioDeviceID g_audio = 0;
++SDL_AudioSpec g_audio_want{};  // what the game's sound is opened with
++std::mutex g_sound_system;  // held while SDL's sound starts from new: asking for events reads it
++struct SoundSystem {
++    std::uint32_t open() { SDL_AudioSpec have{}; return SDL_OpenAudioDevice(nullptr, 0, &g_audio_want, &have, 0); }
++    void close(std::uint32_t id) { SDL_CloseAudioDevice(id); }
++    void restart() {
++        const std::lock_guard alone(g_sound_system);
++        SDL_QuitSubSystem(SDL_INIT_AUDIO);
++        SDL_InitSubSystem(SDL_INIT_AUDIO);
++    }
++    bool alive() {
++        SDL_AudioSpec want = g_audio_want, have{};
++        want.callback = nullptr;  // only a question, it plays nothing
++        for (int i = 0, n = SDL_GetNumAudioDevices(0); i < n; ++i)
++            if (const char *name = SDL_GetAudioDeviceName(i, 0))
++                if (const SDL_AudioDeviceID id = SDL_OpenAudioDevice(name, 0, &want, &have, 0)) return SDL_CloseAudioDevice(id), true;
++        return false;
++    }
++};
++// sdl2-compat, SDL2 on top of SDL3: it reports a lost default device only as number 0
++bool sound_on_sdl3() {
++    static const bool yes = [] { SDL_version v; SDL_GetVersion(&v); return v.major == 2 && v.minor == 32 && v.patch >= 50; }();
++    return yes;
++}
++using SoundKeeper = ps2sound::DeviceKeeper<SoundSystem>;
++SoundKeeper g_sound;  // a lost sound device comes back by itself, host/sound_device.hpp
++bool g_had_sound = false;
+ // Only the emulation thread counts completed presents after device setup.
+ unsigned g_audio_start_frames = 0;
+ ps2sound::SoundPipe *g_pipe = nullptr;  // the game's sound: pushed by the emulation thread, played (and stretched) by the device thread, host/stretch.hpp
+@@ -1605,6 +1633,8 @@ void show_notice() {
+ // PS2_HITCH_LOG=<ms>: SDL_PollEvent also pumps the system's messages and looks for controllers; say when it, or the handling of
+ // one event, took long (docs/hitches.md).
+ bool timed_poll_event(SDL_Event &e) {
++    const std::unique_lock system(g_sound_system, std::try_to_lock);
++    if (!system) return false;  // the events wait for the next picture
+     window_stage("asking the system for window events (SDL_PollEvent)");
+     if (!ps2::hitch::on()) return SDL_PollEvent(&e) != 0;
+     const auto t0 = ps2::hitch::Clock::now();
+@@ -1635,6 +1665,8 @@ void poll() {
+         window_stage("handling a window event");
+         const EventTimer event_timer{e.type};
+         if (wheel_force::event(e, g_window, g_menu.is_open())) continue;
++        if (e.type == SDL_AUDIODEVICEREMOVED && !e.adevice.iscapture) e.adevice.which || !sound_on_sdl3() ? g_sound.removed(e.adevice.which) : g_sound.suspect();
++        if (e.type == SDL_AUDIODEVICEADDED && !e.adevice.iscapture) g_sound.arrived();
+         if (e.type == SDL_QUIT) {
+             ps2::flush_memory_card();  // right away: a save made a moment ago must not wait for the emulation to wind down
+             ps2::halt("window closed");
+@@ -1834,6 +1866,22 @@ void wait_until(std::uint64_t target) {
+ }
+ 
+ void pace() {
++    switch (g_sound.poll(audio_seconds(), g_audio)) {
++    case SoundKeeper::Change::gone:
++        g_audio_start_frames = 0;
++        g_last = 0;
++        std::fprintf(stderr, "[audio] frame %llu: the sound device is gone; the game goes on and opens the next one\n", static_cast<unsigned long long>(ps2::frames_run()));
++        break;
++    case SoundKeeper::Change::back:
++        g_pipe->flush();  // what was made without a device is old by now
++        g_pipe->reset_cadence();
++        g_last = 0;
++        g_had_sound = true;
++        SDL_PauseAudioDevice(g_audio, 0);
++        std::fprintf(stderr, "[audio] frame %llu: the sound is back\n", static_cast<unsigned long long>(ps2::frames_run()));
++        break;
++    default: break;
++    }
+     // The first blocking readback can land after five frames. Keep the first
+     // samples queued until that present returns, then resume normal pacing.
+     // Always release before the queue can reach the clock pacing ceiling.
+@@ -2300,8 +2348,10 @@ void note_audio() {
+ }
+ 
+ // at the end of a window run: how much sound the game made, how it was played, and how much silence there was
+-void finish_audio() {
+-    if (g_audio && g_pipe) {
++// False: a thread is still inside SDL's sound.
++bool finish_audio() {
++    const bool sound_ended = g_sound.stop();
++    if (g_had_sound && g_pipe) {
+         SDL_CloseAudioDevice(g_audio);  // the device thread stops here
+         g_audio = 0;
+         write_audio_dumps();
+@@ -2328,6 +2378,7 @@ void finish_audio() {
+         g_dump.close();
+         g_heard.close();
+     }
++    return sound_ended;
+ }
+ 
+ }
+@@ -2447,7 +2498,9 @@ bool open_window(bool fullscreen) {
+     if (automatic) pipe.enable_scale_recovery();
+     g_pipe = &pipe;
+     want.callback = audio_callback;
++    g_audio_want = want;
+     g_audio = SDL_OpenAudioDevice(nullptr, 0, &want, &have, 0);
++    g_had_sound = g_audio != 0;
+     if (g_audio) {
+         // SDL converts the 48000 Hz stereo queue to whatever the device itself runs at
+         SDL_AudioSpec device{};
+@@ -2472,6 +2525,11 @@ bool open_window(bool fullscreen) {
+             g_audio_start_frames = 6;
+         else
+             SDL_PauseAudioDevice(g_audio, 0);
++    } else {
++        std::fprintf(stderr, "[audio] no sound device: %s\n", SDL_GetError());
++        g_sound.missing();
++    }
++    {
+         ps2::set_audio_sink(queue_audio);
+         ps2::set_quick_audio([](ps2::QuickAudio event) {
+             if (event == ps2::QuickAudio::hold) {
+@@ -2488,8 +2546,6 @@ bool open_window(bool fullscreen) {
+             g_last = 0;
+             g_pipe->hold_menu_audio(false);
+         });
+-    } else {
+-        std::fprintf(stderr, "[audio] no sound device: %s\n", SDL_GetError());
+     }
+     for (int i = 0; i < SDL_NumJoysticks(); ++i)
+         if (SDL_IsGameController(i)) open_pad(i);
+@@ -2704,13 +2760,14 @@ int run_window(const std::function<int()> &emulate) {
+     }
+     emulation.join();
+     ps2::flush_memory_card();
+-    finish_audio();
++    const bool sound_ended = finish_audio();
+ #ifdef __APPLE__
+     destroy_metal_view();
+ #endif
+     wheel_force::stop();
+     wheel::close();
+-    if (g_card.state.load() == 0) SDL_Quit();  // a key card still open is on a thread inside SDL: the program ends without taking SDL down under it
++    // a key card still open, or a sound device that still opens, is on a thread inside SDL: the program ends without taking SDL down under it
++    if (g_card.state.load() == 0 && sound_ended) SDL_Quit();
+     result = finish_window_run(result);
+     if (ps2::g_options.on_exit) ps2::g_options.on_exit();  // the host's log copy hands over the last lines before the process ends
+     std::fflush(nullptr);
+diff --git a/tests/sound_device.cpp b/tests/sound_device.cpp
+new file mode 100644
+index 0000000..c45b4ed
+--- /dev/null
++++ b/tests/sound_device.cpp
+@@ -0,0 +1,158 @@
++// No game data, no sound device: host/sound_device.hpp with a made-up sound system. Build: ninja ps2sounddevicetest (prints "sound device: 0 failed").
++#include "../host/sound_device.hpp"
++
++#include <algorithm>
++#include <cstdio>
++#include <mutex>
++#include <set>
++
++namespace {
++int failed = 0;
++void check(bool ok, const char *message) {
++    if (!ok) { ++failed; std::fprintf(stderr, "FAIL: %s\n", message); }
++}
++
++struct System {
++    std::mutex lock;
++    std::set<std::uint32_t> open;
++    std::uint32_t next = 1;
++    bool device = true;         // the computer has one
++    bool stale = false;         // the server restarted: nothing opens before restart()
++    bool pretends = false;      // as SDL3: the default device "opens" even then and plays into nothing
++    int asked = 0, into_nothing = 0;
++    int alive_ms = 0, open_ms = 0, opens = 0, restarts = 0, at_once = 0, most_at_once = 0, wrong_close = 0;
++};
++struct Fake {
++    System *s;
++    struct Inside {
++        System *s;
++        explicit Inside(System *system) : s(system) { std::lock_guard g(s->lock); s->most_at_once = std::max(s->most_at_once, ++s->at_once); }
++        ~Inside() { std::lock_guard g(s->lock); --s->at_once; }
++    };
++    std::uint32_t open() {
++        Inside inside(s);
++        if (s->open_ms) std::this_thread::sleep_for(std::chrono::milliseconds(s->open_ms));
++        std::lock_guard g(s->lock);
++        ++s->opens;
++        if (s->stale && s->pretends) { ++s->into_nothing; return 999; }
++        if (!s->device || s->stale) return 0;
++        s->open.insert(++s->next);
++        return s->next;
++    }
++    void close(std::uint32_t id) { Inside inside(s); std::lock_guard g(s->lock); if (!s->open.erase(id)) ++s->wrong_close; }
++    void restart() { Inside inside(s); std::lock_guard g(s->lock); ++s->restarts; s->stale = false; }
++    bool alive() { Inside inside(s); std::this_thread::sleep_for(std::chrono::milliseconds(s->alive_ms)); std::lock_guard g(s->lock); ++s->asked; return s->device && !s->stale; }
++};
++using Keeper = ps2sound::DeviceKeeper<Fake>;
++using Change = Keeper::Change;
++
++// Pictures of 20 ms by the made-up clock until something changes; the helper thread gets real time in between.
++Change play(Keeper &keeper, double &now, std::uint32_t &device, double seconds) {
++    for (const double end = now + seconds; now < end; now += 0.02) {
++        if (const Change c = keeper.poll(now, device); c != Change::none) return c;
++        std::this_thread::sleep_for(std::chrono::microseconds(300));
++    }
++    return Change::none;
++}
++} // namespace
++
++int main() {
++    {   // a device is there all the time: nothing happens
++        System s; Keeper k(Fake{&s}); double now = 1; std::uint32_t d = 1;
++        check(play(k, now, d, 20) == Change::none && s.opens == 0 && d == 1, "a working device is left alone");
++        k.removed(7);
++        check(play(k, now, d, 5) == Change::none && d == 1, "the loss of another device changes nothing");
++    }
++    {   // switched: another device is there at once
++        System s; s.open.insert(1); Keeper k(Fake{&s}); double now = 1; std::uint32_t d = 1;
++        k.removed(1);
++        check(play(k, now, d, 1) == Change::gone && d == 0, "the loss is seen at the next picture");
++        check(play(k, now, d, 5) == Change::back && d > 1 && s.open.size() == 1 && s.open.count(d) && !s.wrong_close, "the other device is open, the lost one closed");
++    }
++    {   // gone for half a minute, then a new one
++        System s; s.open.insert(1); s.device = false; Keeper k(Fake{&s}); double now = 1; std::uint32_t d = 1;
++        k.removed(1);
++        play(k, now, d, 1);
++        check(play(k, now, d, 30) == Change::none && d == 0 && s.opens >= 10 && s.opens <= 40, "without a device it tries every two seconds");
++        s.device = true;
++        const double from = now;
++        check(play(k, now, d, 5) == Change::back && d && now - from < 2.5, "a device that comes back is found within two seconds");
++        k.removed(d);
++        check(play(k, now, d, 1) == Change::gone && play(k, now, d, 5) == Change::back && d, "a second loss is handled as the first");
++    }
++    {   // the system announces the new one
++        System s; s.device = false; Keeper k(Fake{&s}); double now = 1; std::uint32_t d = 0;
++        k.missing();
++        play(k, now, d, 100);
++        s.device = true;
++        k.arrived();
++        const double from = now;
++        check(play(k, now, d, 5) == Change::back && now - from < 1.6, "no device at the start, one is announced later");
++    }
++    {   // a sound server that was restarted
++        System s; s.stale = true; Keeper k(Fake{&s}); double now = 1; std::uint32_t d = 0;
++        k.missing();
++        check(play(k, now, d, 5) == Change::back && s.restarts == 1, "the sound system is started again when nothing opens");
++    }
++    {   // SDL3 below: "some device is gone", and the sound went to the next one by itself
++        System s; Keeper k(Fake{&s}); double now = 1; std::uint32_t d = 1;
++        k.suspect();
++        check(play(k, now, d, 20) == Change::none && d == 1 && s.asked == 1 && s.opens == 0 && s.restarts == 0, "sound that moved by itself is left alone");
++    }
++    {   // SDL3 below: the sound server was restarted, its old devices are dead and opening the default one only pretends
++        System s; s.open.insert(1); s.stale = s.pretends = true; Keeper k(Fake{&s}); double now = 1; std::uint32_t d = 1;
++        k.suspect();
++        check(play(k, now, d, 5) == Change::gone && d == 0, "a dead sound server is noticed");
++        check(play(k, now, d, 5) == Change::back && d > 1 && s.restarts == 1 && !s.into_nothing && s.open.size() == 1, "the sound system starts anew before a device is opened");
++    }
++    {   // a device that is announced again and again but never opens: no storm of attempts
++        System s; s.device = false; Keeper k(Fake{&s}); double now = 1; std::uint32_t d = 0;
++        k.missing();
++        for (int i = 0; i < 1000; ++i, now += 0.02) { k.arrived(); k.poll(now, d); std::this_thread::sleep_for(std::chrono::microseconds(300)); }
++        check(s.opens >= 10 && s.opens <= 44, "at most one attempt a second");
++    }
++    {   // a slow driver: the game does not wait, and nothing is opened twice
++        System s; s.open_ms = 150; s.open.insert(1); Keeper k(Fake{&s}); double now = 1; std::uint32_t d = 1;
++        k.removed(1);
++        double longest = 0;
++        for (int i = 0; i < 400 && d <= 1; ++i, now += 0.02) {
++            k.arrived();
++            const auto t = std::chrono::steady_clock::now();
++            k.poll(now, d);
++            longest = std::max(longest, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count());
++            std::this_thread::sleep_for(std::chrono::milliseconds(1));
++        }
++        check(d > 1 && s.opens == 1 && s.most_at_once == 1, "one attempt at a time");
++        check(longest < 100, "a picture does not wait for the driver");
++    }
++    {   // the game ends while a device opens: it is closed again
++        System s; s.open_ms = 50; s.open.insert(1);
++        { Keeper k(Fake{&s}); double now = 1; std::uint32_t d = 1; k.removed(1); k.poll(now, d); }
++        check(s.open.empty() && s.opens == 1, "a device that nobody took is closed at the end");
++    }
++    {   // the game ends while an attempt takes longer than the second it waits: it says so, and the caller leaves the sound system up
++        System s; s.open_ms = 1500; s.open.insert(1); Keeper k(Fake{&s}); double now = 1; std::uint32_t d = 1;
++        check(k.stop(), "nothing to wait for without an attempt");
++        k.removed(1);
++        k.poll(now, d);
++        check(!k.stop(), "an attempt that still runs is reported");
++        { std::lock_guard g(s.lock); check(s.at_once == 1, "its thread is inside the sound system"); }
++        std::this_thread::sleep_for(std::chrono::milliseconds(1500));  // the made-up system has to outlive it
++        System q; q.open_ms = 100; q.open.insert(1); Keeper j(Fake{&q}); d = 1;
++        j.removed(1);
++        j.poll(now, d);
++        check(j.stop() && q.open.empty(), "one that ends in time is not");
++    }
++    {   // the device is lost while the keeper still asks whether it is: no second thread beside the first
++        System s; s.alive_ms = 1300; s.open.insert(1); Keeper k(Fake{&s}); double now = 1; std::uint32_t d = 1;
++        k.suspect();
++        k.poll(now, d);
++        now += 1.1;
++        k.poll(now, d);
++        k.removed(1);
++        check(play(k, now, d, 200) == Change::gone && play(k, now, d, 30) == Change::back && d > 1, "the loss is handled after the question");
++        check(s.most_at_once == 1, "never two threads in the sound system");
++    }
++    std::fprintf(stderr, "sound device: %d failed\n", failed);
++    return failed != 0;
++}

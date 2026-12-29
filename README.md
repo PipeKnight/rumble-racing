@@ -94,6 +94,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   patches, `headless-exit`, `decode-index`, and `tools/together.py` with its test) and WRC 4 (`ee-dynamic-delay-slot`).
   The check for cut disc images comes from Kaido Battle 2, after a finding in [gt4-staticrecomp](https://github.com/moesuito/gt4-staticrecomp) by João Alano (no code taken).
   `alarm-cancel` comes from R: Racing Evolution; the finding is João Alano's (gt4-staticrecomp `3254ddb`, MIT).
+  `vu0-sums` comes from R: Racing Evolution (`b5b1ac7`), in the form of Kaido Battle 2.
   The way the memory card is written (`z-card-write`) comes from WRC: Rally Evolved.
   `strip-blocks`, `setup-pixels` and `draw-shortcuts` come from WRC 3, WRC 4 and The Fast and the Furious, with a fault found and a test written in Enthusia.
 - The `upstream-` patches are later ps2-native-recomp commits under MIT; each patch names its commits and authors.

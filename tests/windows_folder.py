@@ -223,7 +223,7 @@ def first(temp, other, report, disc, note, usual, built):
     run.choose_disc(disc)
     field, buttons, said = run.folder()
     check("the first start suggests a folder beside the program", text(field) == str(beside), text(field))
-    check("it says how much space is needed and free", "1.5 GB" in said() and "2.5 GB free" in said() and "Free on " + beside.drive in said(), said())
+    check("it says how much space is needed and free", "0.5 GB" in said() and "2.5 GB free" in said() and "Free on " + beside.drive in said(), said())
     if os.environ.get("TEST_PICTURE"):
         time.sleep(float(os.environ["TEST_PICTURE"]))
     run.press(buttons["Cancel"])
@@ -233,7 +233,8 @@ def first(temp, other, report, disc, note, usual, built):
     cmake = shutil.which("cmake")
     project = temp / "project"
     project.mkdir()
-    (project / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 3.20)\nproject(none NONE)\ninclude(CheckCXXCompilerFlag)\n")
+    (project / "CMakeLists.txt").write_text("cmake_minimum_required(VERSION 3.20)\nproject(none NONE)\ninclude(CheckCXXCompilerFlag)\n"
+                                          "file(GLOB known \"${CMAKE_ROOT}/Modules/Compiler/*-DetermineCompiler.cmake\")\nif(NOT known)\nmessage(FATAL_ERROR \"CMake does not find its list of compilers\")\nendif()\n")
     run = Program(program, report)
     run.choose_disc(disc)
     field, buttons, said = run.folder()

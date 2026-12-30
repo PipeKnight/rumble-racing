@@ -8,6 +8,7 @@ and WRC: Rally Evolved, 30efc0f.)
 
 Then what tools/tidy.py does after a finished setup: the compiler that it leaves still has to compile a library, a start for playing fetches nothing, and a
 setup brings the rest back from the internet. The steps after this one build with exactly these tools."""
+import ctypes
 import os
 from pathlib import Path
 import shutil
@@ -40,6 +41,13 @@ def cleaned(exe, data, folder):
         subprocess.run([system / "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File", folder / "portable.ps1", "-Dir", portable, *more],
                        env=dict(os.environ, PSModulePath=str(system / "Modules")), stdin=subprocess.DEVNULL, check=True, timeout=1200)
         return [file.is_file() for file in there]
+    # Only to know: does the short name of a folder with brackets help this CMake? packaging/Launcher.cs relied on it up to 1.0.2 and runs a copy now.
+    place, short = folder / "place [1]", ctypes.create_unicode_buffer(1000)
+    shutil.copytree(portable / "cmake", place / "cmake", ignore=shutil.ignore_patterns("doc", "man", "Help"))
+    ctypes.windll.kernel32.GetShortPathNameW(str(place), short, 1000)
+    (folder / "CMakeLists.txt").write_text('cmake_minimum_required(VERSION 3.20)\nproject(none NONE)\nfile(GLOB known "${CMAKE_ROOT}/Modules/Compiler/*-DetermineCompiler.cmake")\nlist(LENGTH known n)\nmessage(STATUS "${CMAKE_ROOT}: ${n} compilers known")\n')
+    print(f"== CMake by the short name {short.value}", flush=True)
+    subprocess.run([Path(short.value) / "cmake/bin/cmake.exe", "-S", folder, "-B", folder / "configured"], timeout=300, stdin=subprocess.DEVNULL)
     before = size(portable)
     tidy.tools(portable, data / "cache/setup/downloads")
     print(f"== the clean-up: the tools take {size(portable)} MB instead of {before}", flush=True)

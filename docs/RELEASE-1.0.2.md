@@ -5,6 +5,7 @@ This update adds a **16:9 view** as an option and takes away most of the **waiti
 - **Windows, faster start with the old shader compiler:** if Direct3D 12 falls back to FXC, the start no longer prepares the resolutions that you don't use. The first switch to another resolution by hand can take longer then. Auto still returns to 1x at once. Other systems and compilers start as before.
 - **16:9 as an option, off by default:** the setting "Picture format" in RecompLauncher, or `--widescreen`. You see more at both sides. The race display, the texts, the menus and the films are stretched, because the game has them for 4:3 only. A quick save keeps the format it was made in until the next race begins.
 - **Less waiting for the graphics card:** the game no longer waits twice in every picture for the test whether the sun is hidden. This matters most at high resolutions. The sun's glow comes and goes one picture later, and leaves and smoke can fly a little differently than before. The race stays the same.
+- **Windows, folders with special letters:** the setup failed when the path of the data folder had certain letters, such as Ł, Á or a capital И, for example in your user name. Now it works there too.
 - **Sound comes back** after a headset or a sound device was gone.
 - **Sooner first picture:** the other resolutions are prepared after the start. On Windows with Direct3D 12 the finished programs for the graphics card stay on the disk.
 
@@ -39,7 +40,7 @@ You need a graphics card with Direct3D 12 or Vulkan, on a Mac with Metal. Window
 | Move through the menus, choose, back | arrow keys, Enter, Backspace | D-pad, Cross, Triangle |
 | Quick menu | F1 | Select and Start together |
 
-This is the game's Configuration 1. The quick menu holds quick saves, picture, resolution, keys and quit. For analog triggers, launch with `--controls racing-triggers`. L2 and R2 are then Back with a bumper, which is awkward for stunts, so the classic layout is the default.
+This is the game's Configuration 1. The quick menu holds quick saves, picture, resolution, keys and quit. To drive with the triggers, launch with `--controls racing-triggers`; the game knows only full throttle and full brake. L2 and R2 are then Back with a bumper, which is awkward for stunts, so the classic layout is the default.
 
 ### Saving
 
@@ -50,6 +51,7 @@ A new memory card is unformatted, and the game says so at the start. Choose Cont
 With the finished files, on Linux and with the Windows program under Wine. The long drives were done with earlier versions.
 
 - A fresh setup, and the update of a 1.0.1 folder on Linux: the memory card, the keys and the quick saves stay as they were, and a quick save from 1.0.1 made in the middle of a race loads. Under Wine: the whole setup and the start of the real game, in 4:3 and in 16:9.
+- The folder "José Ł Ж" under Wine: the setup failed there before the change and finishes with it, and the game starts. On a real Windows only without the game: the package test builds in a folder with such letters.
 - 1.0.1 and 1.0.2 side by side, from the start into a race against seven rivals, 150 seconds: all eight cars are in exactly the same state at the end. Leaves, smoke and a trace of the sound differ. With the old way of waiting the sound is the same byte for byte. Nobody has listened to it.
 - 16:9 and 4:3 in a window and in full screen on a virtual screen, with quick saves of both formats.
 - The waits: about 820 in 500 pictures at 4x before, none now. On four slow processor cores a picture took 30 ms instead of 37 on average. These runs shared a computer with other work, so take them as a comparison, not as a promise.

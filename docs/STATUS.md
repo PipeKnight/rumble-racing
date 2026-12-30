@@ -7,12 +7,22 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
 Python reads and prints in the old code page of Windows, and the translator names its files in UTF-8. So some letters in the path of the data folder, such as a user's name, stopped the setup: every letter that the code page lacks, and also some that it has, such as Á, Í and Ý
 on a Western Windows, Ł, Ę, Ń and Ř on a Central European one, and the capital И on a Russian one. Now every part of the setup uses UTF-8.
 
-Under Wine with the code page 1252, whole setups from the disc in a folder named "José Ł Ж": 1.0.2 fails, with its output in a pipe and in a console; with this change the setup finishes, in both. The other code pages are worked out from their tables, not tried. The Windows job now builds
-in a folder with such letters; it has not run yet.
+Under Wine with the code page 1252, whole setups from the disc in a folder named "José Ł Ж": the first files of 1.0.2 fail, with its output in a pipe and in a console; with this change the setup finishes, in both. The other code pages are worked out from their tables, not tried. The Windows job now builds
+in a folder with such letters: with the old scripts it stops on GitHub's Windows as described, with the new ones it passes.
 
 ## 2026-12-30 · The finished files of 1.0.2
 
-Built on GitHub from b40be21. Checked before the release, with the files players get. The disc image is my own.
+Built on GitHub from 0f781df. The disc image is my own. A first set of files, from b40be21, had the whole check below and was withdrawn because of the letters in the folder's name.
+
+With the files players get, from 0f781df:
+
+- Compared with the first set, only `tools/build.py`, `tools/desktop.py` and the EXE with them and the changed `Launcher.cs` differ, and what every build changes: the date in the Linux app description and the signature of the Mac program. The game's source is the same byte for byte.
+- Windows, under Wine: whole setups in a folder named "José Ł Ж", with the output in a pipe and in a console, and in an ordinary folder. The game starts in the folder with the letters.
+- Linux: a fresh setup, the update of a folder of 1.0.1 with 46 files of a player unchanged, and every setting of the RecompLauncher profile.
+- On a graphics card: the updated folder starts, a quick save of 1.0.1 from the middle of a race loads and goes on, and the window closes. The compiled game holds the same instructions as with the first set, except for the path of the compiler,
+  so the race and the 16:9 runs below were not repeated.
+
+With the first set, from b40be21:
 
 - Packages: all six files match their checksums and hold version 1.0.2, the icon and the same RecompLauncher profile. On Linux only the expected files differ from 1.0.1.
 - Linux: a fresh setup, and the update of a folder of 1.0.1, each with 71 vector programs ready. The card, the keys and five quick saves are unchanged. A quick save of 1.0.1 from the middle of a race loads and goes on. The game keeps the newest eleven of its own

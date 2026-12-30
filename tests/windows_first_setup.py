@@ -41,7 +41,8 @@ def cleaned(exe, data, folder):
         subprocess.run([system / "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File", folder / "portable.ps1", "-Dir", portable, *more],
                        env=dict(os.environ, PSModulePath=str(system / "Modules")), stdin=subprocess.DEVNULL, check=True, timeout=1200)
         return [file.is_file() for file in there]
-    # Only to know: does the short name of a folder with brackets help this CMake? packaging/Launcher.cs relied on it up to 1.0.2 and runs a copy now.
+    # Only to know: does the short name of a folder with brackets help this CMake? packaging/Launcher.cs relied on it up to 1.0.2 and runs a copy now,
+    # because it does not help under Wine. On GitHub's Windows it does: 53 compilers known.
     place, short = folder / "place [1]", ctypes.create_unicode_buffer(1000)
     shutil.copytree(portable / "cmake", place / "cmake", ignore=shutil.ignore_patterns("doc", "man", "Help"))
     ctypes.windll.kernel32.GetShortPathNameW(str(place), short, 1000)

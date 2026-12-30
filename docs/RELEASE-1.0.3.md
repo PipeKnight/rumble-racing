@@ -7,5 +7,4 @@ Draft of the next version. Not released.
 - **The game takes less space.** After the setup, whatever only the setup needed is deleted: about 0.5 GB remain on Windows instead of 1.1 to 1.3 GB. The game stays playable while that happens. When a later update has to compile the game again, it says so first and downloads about 115 MB of build tools.
 - **The choice of the folder is not needed in RecompLauncher:** the launcher already keeps the game's files in the game's own folder.
 - **If the setup fails, it says why:** the last lines name the reason and the first error of the compiler, and a program that a virus scanner or Windows stopped. The newest file in the `logs` folder holds the same lines, so a report from RecompLauncher contains them.
-- **Windows, square brackets in the folder's name:** the setup stopped with the words that CMake needs clang++. Now it works.
 - **An incomplete disc image is called incomplete,** also when the file ends in the middle of a sector. Until now the message then said that it was not a disc image.

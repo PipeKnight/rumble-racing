@@ -4,6 +4,8 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
 
 ## Next version, 1.0.3
 
+- Windows: the first start asks for the folder, and `--move` or Shift moves an installation (`packaging/GameFolder.cs`, from my The Fast and the Furious port). `tests/windows_folder.py` presses the buttons of the real windows with a made-up game: first start, moving on one drive
+  and to another, a move that is cut off, folders that cannot be used, a setup that fails.
 - A setup that fails ends with its reason and the first error of the build, on the screen and in the newest `.log` (`tools/failure.py`; the Windows program does the same for what comes before Python). The idea is from my WRC: Rally Evolved port. Tested with made-up builds
   that fail; the codes that Windows gives for a stopped program are only simulated.
 - The Windows job sets the finished EXE up as a browser saves it, marked as downloaded, both as RecompLauncher starts it and with a chosen disc. It has not run yet.

@@ -13,6 +13,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -222,6 +223,17 @@ class Player(unittest.TestCase):
             code = "import sys; sys.path.insert(0, 'tools'); import package; print(package.VERSION)"
             result = subprocess.run([sys.executable, "-B", "-c", code], cwd=ROOT, env=dict(os.environ, RELEASE_VERSION=wanted), capture_output=True, text=True)
             self.assertEqual(result.stdout.strip(), found)
+
+    def test_a_finished_build_moves_with_its_compiler(self):
+        import desktop
+        said = "clang version {}\nTarget: x86_64-w64-windows-gnu\nInstalledDir: {}/bin\nConfiguration file: {}/bin/x86_64-w64-windows-gnu.cfg\n"
+
+        def slot(number, folder):
+            with mock.patch.object(desktop.shutil, "which", return_value=folder + "/bin/clang++"), \
+                    mock.patch.object(desktop.subprocess, "check_output", return_value=said.format(number, folder, folder).replace("\n", "\r\n").encode()):
+                return desktop.slot_for(Path("base"), b"made up")[0]
+        self.assertEqual(slot("23.1.1", "C:/old place"), slot("23.1.1", "D:/new place"))
+        self.assertNotEqual(slot("23.1.1", "C:/old place"), slot("23.1.2", "C:/old place"))
 
     def test_a_card_that_cannot_be_prepared_does_not_stop_the_setup(self):
         import desktop

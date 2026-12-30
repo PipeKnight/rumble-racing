@@ -1,5 +1,5 @@
 // The Windows entry point: unpacks the support files, installs the pinned build tools on first use and starts tools/desktop.py.
-// Adapted from my Tourist Trophy port.
+// Adapted from my Tourist Trophy port. GameFolder.cs decides where the files go when nobody says it with --data-dir.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -27,7 +27,7 @@ using System.Windows.Forms;
 [assembly: AssemblyInformationalVersion("@VERSION@")]
 
 class Launcher {
-    const string Title = "Rumble Racing Recomp";
+    const string Title = "Rumble Racing Recomp", Files = "RumbleRacingRecomp";
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     static extern uint GetShortPathName(string path, StringBuilder result, uint size);
@@ -95,7 +95,7 @@ class Launcher {
                 root = alias.ToString();
             } else {
                 string copy = Path.Combine(tmp, "cmake");
-                if (copy.Contains("[")) throw new IOException("CMake needs a TEMP folder without square brackets.");
+                if (copy.Contains("[")) throw new IOException("CMake needs a temporary folder without square brackets.");
                 foreach (string file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)) {
                     string target = Path.Combine(copy, file.Substring(root.Length + 1));
                     Directory.CreateDirectory(Path.GetDirectoryName(target));
@@ -197,6 +197,8 @@ class Launcher {
         if (args.Contains("--help") || args.Contains("-h")) {
             Console.WriteLine(Title + " --disc IMAGE [--inspect-disc | --prepare | --direct]");
             Console.WriteLine("  IMAGE is your own Rumble Racing disc (USA, SLUS-20174): .iso, or .bin and .mdf with raw sectors");
+            Console.WriteLine("  --move [DIR] moves the game's files to another folder; without DIR a window asks for it");
+            Console.WriteLine("  --where lists where the game's files are");
             Console.WriteLine("  [--data-dir DIR] [--setup-dir DIR] [--jobs N] [--cpu auto|avx2|sse4.1|sse2] [--frames N] [--no-card]");
             Console.WriteLine("  [--controls classic|racing-triggers|wheel]");
             Console.WriteLine("  [--fullscreen] [--widescreen] [--size WIDTHxHEIGHT] [--scale auto|1|2|3|4|low-spec] [--vsync on|off]");
@@ -208,14 +210,28 @@ class Launcher {
         bool quiet = args.Contains("--direct") && GetConsoleProcessList(new uint[2], 2) < 2;
         if (quiet) FreeConsole();
         EmptyInput();
-        string tmp = Path.Combine(Path.GetTempPath(), "rr-" + Guid.NewGuid().ToString("N")), logs = null;
+        string plain = Path.Combine(Path.GetTempPath(), "rr-" + Guid.NewGuid().ToString("N")), tmp = plain, logs = null;
         DateTime begun = DateTime.UtcNow;
+        IDisposable held = null;
+        bool named = false;
         try {
+            var folder = new GameFolder(Title, Files, 2560L << 20, 1536L << 20, "cache", "RumbleRacing.ps2", "keys.ini", "disc.txt");
             string data = Option(args, "--data-dir");
-            data = data != null ? Path.GetFullPath(data) : Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RumbleRacingRecomp");
-            string remembered = Path.Combine(data, "disc.txt");
+            named = data != null;  // RecompLauncher and whoever else says where; then nothing here changes
+            data = named ? Path.GetFullPath(data) : folder.Find(interactive);
+            if (args.Contains("--where")) {
+                string at = data ?? folder.Usual, temp = named ? Path.GetTempPath() : Path.Combine(at, @"cache\temp");
+                foreach (string line in new[] {"Everything|" + at, "Memory card|" + Path.Combine(at, "RumbleRacing.ps2"), "Keys|" + Path.Combine(at, "keys.ini"),
+                    "Quick saves|" + Path.Combine(at, "states"), "Logs|" + Path.Combine(at, "logs"), "Build tools|" + Path.Combine(at, @"cache\portable"),
+                    "Compiled game|" + (Option(args, "--setup-dir") ?? Path.Combine(at, @"cache\setup")), "Temporary files|" + temp})
+                    Console.WriteLine(line.Split('|')[0].PadRight(17) + line.Split('|')[1]);
+                if (data == null) Console.WriteLine("Nothing is there yet. The first start asks for the folder.");
+                return 0;
+            }
+            if (args.Contains("--move") || (interactive && data != null && Control.ModifierKeys == Keys.Shift)) return Move(folder, data, Option(args, "--move"));
+            if (data == null && !interactive) data = folder.Usual;
             if (interactive) {  // the disc image of the last time, or ask
+                string remembered = data == null ? null : Path.Combine(data, "disc.txt");
                 string image = File.Exists(remembered) ? File.ReadAllText(remembered).Trim() : "";
                 if (!File.Exists(image)) {
                     using (var dialog = new OpenFileDialog()) {
@@ -239,10 +255,24 @@ class Launcher {
                 return 0;
             }
             if (interactive) {
+                if (data == null) {  // the first start: where do the files go?
+                    data = folder.Ask(null);
+                    if (data == null) return 0;
+                    folder.Remember(data);
+                }
                 Directory.CreateDirectory(data);
-                File.WriteAllText(remembered, disc);
+                File.WriteAllText(Path.Combine(data, "disc.txt"), disc);
+                File.WriteAllText(Path.Combine(data, "About this folder.txt"), About);
             }
             if (!args.Contains("--direct")) logs = Path.Combine(data, "logs");  // from here on a failure is one of the setup
+            if (!named) {  // temporary files, those of the build tools and of the game included, stay in the one folder as well
+                Console.WriteLine("The game's files are in " + data);
+                if (interactive) Console.WriteLine("To move them, hold Shift while you start this program, or start it with --move.");
+                tmp = GameFolder.Temporary(data, out held);
+                Environment.SetEnvironmentVariable("TEMP", tmp);
+                Environment.SetEnvironmentVariable("TMP", tmp);
+                Environment.SetEnvironmentVariable("PSModuleAnalysisCachePath", Path.Combine(tmp, "modules"));
+            }
             Directory.CreateDirectory(tmp);
             using (var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("Support"))
             using (var archive = new ZipArchive(resource)) archive.ExtractToDirectory(tmp);
@@ -262,7 +292,7 @@ class Launcher {
             if (!File.Exists(python)) throw new InvalidOperationException(logs == null ? "The game is not prepared yet; run --prepare"
                 : "The build tools lack python.exe, although they were installed. A virus scanner may have removed it.");
             var path = new List<string>();
-            if (!args.Contains("--direct")) path.Add(CMakeBin(portable, tmp));
+            if (!args.Contains("--direct")) path.Add(CMakeBin(portable, tmp.Contains("[") ? plain : tmp));
             foreach (string sub in new[] {@"llvm-mingw\bin", "ninja", "python"}) path.Add(Path.Combine(portable, sub));
             path.Add(Environment.SystemDirectory);
             Environment.SetEnvironmentVariable("PATH", String.Join(";", path));
@@ -271,17 +301,40 @@ class Launcher {
             args.InsertRange(0, new[] {"-I", "-X", "utf8", "-B", Path.Combine(tmp, @"tools\desktop.py")});
             int code = Run(python, args, quiet);
             string told = code != 0 && interactive ? Told(logs, begun) : null;
-            if (told != null) MessageBox.Show(told + "\n\nThis is also in the newest file in " + logs, Title);
+            if (told != null) MessageBox.Show(told + "\n\nThis is also in the newest file in " + logs + Elsewhere(told, named), Title);
             else if (code != 0 && interactive) MessageBox.Show("Rumble Racing stopped with an error. The console window and the logs folder in\n" +
                 data + "\nsay why.", Title);
             return code;
         } catch (Exception e) {
             string said = logs == null ? "Error: " + e.Message : Record(logs, e.Message + (Stopped(e) != null ? " " + Stopped(e) : ""));
             Console.Error.WriteLine(said);
-            if (interactive) MessageBox.Show(said, Title);
+            if (interactive || (args.Count == 1 && args[0] == "--move")) MessageBox.Show(said + Elsewhere(said, named), Title);
             return 1;
         } finally {
-            try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch (IOException) {} catch (UnauthorizedAccessException) {}
+            if (held != null) held.Dispose();
+            foreach (string made in new[] {tmp, plain})
+                try { if (Directory.Exists(made)) Directory.Delete(made, true); } catch (IOException) {} catch (UnauthorizedAccessException) {}
         }
+    }
+
+    // A setup that stops for lack of space can go on elsewhere, unless somebody else chose the folder.
+    static string Elsewhere(string said, bool named) {
+        return named || !Regex.IsMatch(said, @"drive is full|MB are free on the drive|not enough free disk space|not enough space", RegexOptions.IgnoreCase) ? "" :
+            "\n\nTo move the game's files to another drive, hold Shift while you start this program.";
+    }
+
+    const string About = Title + "\r\n\r\nEverything of the game is in this folder: memory card, keys, quick saves, logs, the build tools and the compiled game.\r\n" +
+        "To remove the game, delete this folder. " + Files + ".txt beside it, or in %LOCALAPPDATA%, only says where the folder is.\r\n" +
+        "To move it, hold Shift while you start the program, or start the program with --move.\r\n";
+
+    static int Move(GameFolder folder, string from, string to) {
+        if (from == null || !Directory.Exists(from)) throw new IOException("There are no files of the game to move yet.");
+        GameFolder.CheckNotRunning(from);
+        bool ask = to == null;
+        if (ask && (to = folder.Ask(from)) == null) return 0;
+        to = folder.Move(from, to, Console.WriteLine);
+        Console.WriteLine("The game's files are in " + to);
+        if (ask) MessageBox.Show("The game's files are now in\n" + to + (Directory.Exists(from) ? "\n\nSome files could not be deleted and are still in\n" + from : ""), Title);
+        return 0;
     }
 }

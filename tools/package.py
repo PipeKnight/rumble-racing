@@ -59,6 +59,10 @@ def portable_installer(source):
     if script.count(say) != 1:
         raise RuntimeError("The end of the runtime's tool installer has changed")
     script = script.replace(say, say + "        if ($env:SETUP_REASON) { [IO.File]::WriteAllText($env:SETUP_REASON, $_.Exception.Message) }\n")
+    for old, new in ((", or pass -Dir with a folder on another drive.", " or choose another drive."), ("Run this script again; it continues", "Start the setup again; it continues")):
+        if script.count(old) != 1:
+            raise RuntimeError("The messages of the runtime's tool installer have changed")
+        script = script.replace(old, new)
     if "bypass" in script.lower() or script.count("    @{ Name = '") != 4:
         raise RuntimeError("The runtime's tool installer has changed")
     return script + "\n"
@@ -126,9 +130,10 @@ def windows(stage, app, output):
                 archive.write(file, file.relative_to(app / "support"))
     compiler = Path(os.environ["SystemRoot"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     program = output / f"{NAME}-Windows-x64.exe"
-    (stage / "Launcher.cs").write_bytes(stamped("Launcher.cs"))
-    run(compiler, "/nologo", "/target:exe", "/platform:x64", "/optimize+", "/r:System.Windows.Forms.dll", "/r:System.IO.Compression.dll",
-        "/r:System.IO.Compression.FileSystem.dll", f"/win32icon:{PACKAGING / 'icon.ico'}", f"/resource:{payload},Support", f"/out:{program}", stage / "Launcher.cs")
+    for name in ("Launcher.cs", "GameFolder.cs"):
+        (stage / name).write_bytes(stamped(name))
+    run(compiler, "/nologo", "/target:exe", "/platform:x64", "/optimize+", "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll", "/r:System.IO.Compression.dll",
+        "/r:System.IO.Compression.FileSystem.dll", f"/win32icon:{PACKAGING / 'icon.ico'}", f"/resource:{payload},Support", f"/out:{program}", stage / "Launcher.cs", stage / "GameFolder.cs")
     bundle = output / f"{NAME}-Easy-Setup-Windows-x64.zip"
     with zipfile.ZipFile(bundle, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         archive.write(program, program.name)

@@ -33,6 +33,7 @@ def main():
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as temp:
         temp = Path(temp)
         (temp / "Launcher.cs").write_bytes((ROOT / "packaging/Launcher.cs").read_bytes().replace(b"@NUMBER@", b"1.0.1").replace(b"@VERSION@", b"1.0.1"))
+        (temp / "GameFolder.cs").write_bytes((ROOT / "packaging/GameFolder.cs").read_bytes())
         (temp / "Report.cs").write_text(REPORT)
         with zipfile.ZipFile(temp / "support.zip", "w") as archive:
             archive.writestr("portable.ps1", "param($Dir)\nexit 0\n")
@@ -40,8 +41,8 @@ def main():
         python.parent.mkdir(parents=True)
         (temp / "data/cache/portable/cmake/bin").mkdir(parents=True)
         subprocess.run([CSC, "/nologo", f"/out:{python}", temp / "Report.cs"], check=True)
-        subprocess.run([CSC, "/nologo", "/r:System.Windows.Forms.dll", "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll",
-                        f"/resource:{temp / 'support.zip'},Support", f"/out:{launcher}", temp / "Launcher.cs"], check=True)
+        subprocess.run([CSC, "/nologo", "/r:System.Windows.Forms.dll", "/r:System.Drawing.dll", "/r:System.IO.Compression.dll", "/r:System.IO.Compression.FileSystem.dll",
+                        f"/resource:{temp / 'support.zip'},Support", f"/out:{launcher}", temp / "Launcher.cs", temp / "GameFolder.cs"], check=True)
         (temp / "disc.iso").write_bytes(plain())
         with (temp / "said.txt").open("wb") as said:
             out = msvcrt.get_osfhandle(said.fileno())

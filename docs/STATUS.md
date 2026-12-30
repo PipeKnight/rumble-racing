@@ -2,6 +2,22 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-30 · The finished files of 1.0.2
+
+Built on GitHub from b40be21. Checked before the release, with the files players get. The disc image is my own.
+
+- Packages: all six files match their checksums and hold version 1.0.2, the icon and the same RecompLauncher profile. On Linux only the expected files differ from 1.0.1.
+- Linux: a fresh setup, and the update of a folder of 1.0.1, each with 71 vector programs ready. The card, the keys and five quick saves are unchanged. A quick save of 1.0.1 from the middle of a race loads and goes on. The game keeps the newest eleven of its own
+  recordings `run_…` and removes older ones, as 1.0.1 does.
+- Every setting of the RecompLauncher profile starts, both picture formats included, and Play opens one window. A cut disc image and another game are refused.
+- Windows, under Wine: the EXE sets the real game up, whole, 71 vector programs ready, and runs it in a console of its own for 600 frames in 4:3 and 300 in 16:9 with the software renderer. Another game and a file of zeros are refused.
+- On a graphics card: start from power-on, the note, the quick menu and its Quit; closing the window. The saved game on the card loads.
+- 16:9 on and off: a quick save of each format loaded in both, in a window and in full screen on a virtual screen; a quick save made and loaded in 16:9. A quick save keeps its format, so one from 4:3 looks stretched in 16:9 until the next race.
+- A race against seven rivals from power-on, 1.0.1 and 1.0.2 side by side with all threads, 9,000 frames, 150 s: the records of all eight cars are equal at the end. The sound is not the same byte for byte, and smoke and leaves differ in the pictures, for the reason
+  given below. With `PS2_LATE_DEPTH_AGE=0` the sound is the same, and pictures differ in single pixels (at most 256 of 229,376 clearly).
+- One quick load took 3 seconds, on a server that was very busy; the same save took 0.7 in the next start.
+- Not checked: the sound by ear, a real Windows PC, AMD and Intel cards, a real screen, a Mac with a disc.
+
 ## 2026-12-30 · Next version: less waiting for the graphics card, 16:9, sound that comes back
 
 A player with a six-core Xeon from 2014 and an RX 5500 XT reported short slow stretches at 4x and asked for 16:9. The report showed about 100 waits a second for values from the graphics card.

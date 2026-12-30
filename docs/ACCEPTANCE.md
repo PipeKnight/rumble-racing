@@ -19,7 +19,7 @@ Nothing here is met until STATUS.md names the run that showed it.
 | Setup on Linux without build tools | seen with only SteamOS's programs in reach and the packages from a copy; a real SteamOS and a Radeon card open |
 | Two players: separate control, boost and finishing order | seen with a test driver: own cars, own controllers, first and fourth (`two-ev2`); real controllers open |
 | A controller that joins late, is lost or comes back | seen with virtual controllers, one and two players: the race pauses, and each controller comes back to its player; real controllers open |
-| Classic pad; optional analog triggers, if the game reads pressure | open |
+| Classic pad; optional analog triggers, if the game reads pressure | measured in Configuration 1: the game takes Cross and Square as switches, every pressure from 1 to 255 does the same, so half a trigger is full throttle or full brake; the other configurations and a real controller open |
 | 16:9 view (`--widescreen`) | seen from power-on into a race for one and for two players with the software renderer, and for one player on a graphics card, in a window and in full screen on a virtual screen; a real screen open |
 | Window, 1x and 2x, 16:9 request, ultrawide bars | 1920x1080 seen on a virtual screen, 4:3 with side bars; the rest open |
 | 40 FPS or more on UHD 770 at 1x | open; on two slow cores with a fast graphics card 1x averages 134 at a race start, 1 % low 99 |

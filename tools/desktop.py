@@ -17,11 +17,13 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # an isolated Python does not add it
 import backend
 from build import EXE, ROOT
 import disc as discs
+import failure
 import linux_tools
 import together
 import vectors
@@ -80,8 +82,8 @@ def locked(folder):
 
 class Log:
     """What the setup prints also goes to a file: a launcher may show only that it failed."""
-    def __init__(self, path):
-        self.path, self.screen = path, sys.stdout
+    def __init__(self, path, setup=None):
+        self.path, self.screen, self.setup = path, sys.stdout, setup
 
     def __enter__(self):
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -100,8 +102,14 @@ class Log:
 
     def __exit__(self, kind, error, trace):
         sys.stdout = self.screen
-        if error:
-            self.file.write(f"Error: {error}\n")
+        if isinstance(error, Exception):
+            tools = [shutil.which(name) for name in (os.environ.get("CXX", "clang++"), "cmake", "ninja")]
+            error.told = failure.lines(error, [*tools, *(self.setup.glob("*/" + RUNNER) if self.setup else ())], self.setup)
+            if not isinstance(error, (RuntimeError, ValueError, OSError, subprocess.SubprocessError)):  # a fault of this program
+                self.file.write("".join(traceback.format_exception(error)))
+            self.file.write("\n".join(error.told) + "\n")
+        elif error:
+            self.file.write(f"{failure.BEGIN}{kind.__name__}\n")
         self.file.close()
         if error:
             print(f"Setup log: {self.path}", flush=True)
@@ -297,17 +305,22 @@ def setup(args):
     with together.started([sys.executable, "-I", "-X", "utf8", "-B", ROOT / "tools/build.py", "--work", slot, "--downloads", base / "downloads", "--jobs", str(args.jobs),
                            "--entries", ENTRIES, "--simd", args.cpu], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, encoding="utf-8", errors="replace") as build:
-        shown = 0.0
+        shown, said = 0.0, []
         for line in build.stdout:
             step = re.match(r"\[(\d+)/(\d+)\] ", line)
             if not step:
+                said.append(line)
                 print(line, end="", flush=True)
             elif int(step[2]) > 80 and int(step[1]) / int(step[2]) >= shown + 0.01:  # the runner, not the small translator
                 shown = int(step[1]) / int(step[2])
                 progress(0.05 + 0.68 * shown, f"Compiling the game, {step[1]} of {step[2]}")
         build.wait()  # its output ends a moment before it does; leaving the block then would end it by force
     if build.returncode:
-        raise RuntimeError("The game could not be built; the messages above say why")
+        raise failure.BuildError("The game could not be built", said)
+    if not (slot / RUNNER).is_file():
+        raise RuntimeError(f"The build finished, but its {Path(RUNNER).name} is gone. A virus scanner may have removed it")
+    if stopped := failure.refused(slot / RUNNER):
+        raise RuntimeError(stopped)
     if (slot / "vu").exists():
         shutil.rmtree(slot / "vu")  # may hold a half-written library from an interrupted setup
     prepare_programs(slot, runner_command(slot, info, image), compiler, elf, args.jobs)
@@ -438,7 +451,7 @@ def main():
         if args.direct:
             ready = setup(args)
         else:
-            with Log(args.data_dir / "logs" / time.strftime("setup-%Y%m%d-%H%M%S.log")):
+            with Log(args.data_dir / "logs" / time.strftime("setup-%Y%m%d-%H%M%S.log"), args.setup_dir):
                 ready = setup(args)
         if not args.prepare:
             play(args, *ready)
@@ -451,5 +464,9 @@ if __name__ == "__main__":
         if "--prepare" in sys.argv:
             print(f"wrong-input game {error}", flush=True)
         sys.exit(f"{TITLE}: Error: {error}")
-    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
-        sys.exit(f"{TITLE}: Error: {error}")
+    except Exception as error:
+        told = getattr(error, "told", None)  # by a setup that failed
+        if not told and not isinstance(error, (RuntimeError, ValueError, OSError, subprocess.SubprocessError)):
+            raise
+        sys.stdout.flush()
+        sys.exit("\n".join(told or [f"{TITLE}: Error: {error}", *filter(None, [failure.explain(error)])]))

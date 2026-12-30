@@ -2,7 +2,9 @@
 // Adapted from my Tourist Trophy port.
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.IO.Pipes;
@@ -125,6 +127,42 @@ class Launcher {
         }
     }
 
+    const string Begin = "The setup stopped: ";  // as in tools/failure.py
+
+    // The words for a program that Windows does not start, or null. From WRC: Rally Evolved.
+    static string Stopped(Exception e) {
+        var refused = e as Win32Exception;
+        int code = refused == null ? 0 : refused.NativeErrorCode;
+        if (code == 5) return "Windows refused to start a program (error 5, access denied). A security program, such as a virus scanner, may have stopped it.";
+        if (code == 225 || code == 226) return "A virus scanner on this computer stopped a program (Windows error " + code + ").";
+        if (code == 577 || code == 1260 || code == 4551) return "A security feature of Windows, such as Smart App Control, stopped a program (Windows error " + code + ").";
+        return null;
+    }
+
+    // The last lines of a setup that failed before Python could write a log of it.
+    static string Record(string logs, string reason) {
+        string said = Begin + Regex.Replace(reason.Trim(), @"\s+", " ");
+        try {
+            Directory.CreateDirectory(logs);
+            File.WriteAllText(Path.Combine(logs, "setup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture) + ".log"),
+                Title + " @VERSION@, setup\n" + Environment.OSVersion + "\n" + said + "\n");
+        } catch (IOException) {} catch (UnauthorizedAccessException) {}
+        return said;
+    }
+
+    // What the setup that began at SINCE wrote at the end of its log, or null.
+    static string Told(string logs, DateTime since) {
+        try {
+            foreach (string file in Directory.GetFiles(logs, "setup-*.log")) {
+                if (File.GetLastWriteTimeUtc(file) < since) continue;
+                string text = File.ReadAllText(file);
+                int at = text.LastIndexOf(Begin, StringComparison.Ordinal);
+                if (at >= 0) return text.Substring(at).Trim();
+            }
+        } catch (IOException) {} catch (UnauthorizedAccessException) {}
+        return null;
+    }
+
     static int InstallTools(string powershell, string tmp, string portable) {
         string key;
         using (var hash = SHA256.Create())
@@ -170,7 +208,8 @@ class Launcher {
         bool quiet = args.Contains("--direct") && GetConsoleProcessList(new uint[2], 2) < 2;
         if (quiet) FreeConsole();
         EmptyInput();
-        string tmp = Path.Combine(Path.GetTempPath(), "rr-" + Guid.NewGuid().ToString("N"));
+        string tmp = Path.Combine(Path.GetTempPath(), "rr-" + Guid.NewGuid().ToString("N")), logs = null;
+        DateTime begun = DateTime.UtcNow;
         try {
             string data = Option(args, "--data-dir");
             data = data != null ? Path.GetFullPath(data) : Path.Combine(
@@ -203,6 +242,7 @@ class Launcher {
                 Directory.CreateDirectory(data);
                 File.WriteAllText(remembered, disc);
             }
+            if (!args.Contains("--direct")) logs = Path.Combine(data, "logs");  // from here on a failure is one of the setup
             Directory.CreateDirectory(tmp);
             using (var resource = Assembly.GetExecutingAssembly().GetManifestResourceStream("Support"))
             using (var archive = new ZipArchive(resource)) archive.ExtractToDirectory(tmp);
@@ -212,11 +252,15 @@ class Launcher {
                 string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
                 // Modules of PowerShell 7 do not load in Windows PowerShell.
                 Environment.SetEnvironmentVariable("PSModulePath", Path.Combine(Path.GetDirectoryName(powershell), "Modules"));
+                string reason = Path.Combine(tmp, "reason.txt");
+                Environment.SetEnvironmentVariable("SETUP_REASON", reason);
                 int status = InstallTools(powershell, tmp, portable);
-                if (status != 0) throw new InvalidOperationException("The build tools could not be installed; see the messages above.");
+                if (status != 0) throw new InvalidOperationException("The build tools could not be installed" +
+                    (File.Exists(reason) ? ": " + File.ReadAllText(reason) : " (PowerShell ended with code " + status + "); see the messages above."));
             }
             string python = Path.Combine(portable, @"python\python.exe");
-            if (!File.Exists(python)) throw new InvalidOperationException("The game is not prepared yet; run --prepare");
+            if (!File.Exists(python)) throw new InvalidOperationException(logs == null ? "The game is not prepared yet; run --prepare"
+                : "The build tools lack python.exe, although they were installed. A virus scanner may have removed it.");
             var path = new List<string>();
             if (!args.Contains("--direct")) path.Add(CMakeBin(portable, tmp));
             foreach (string sub in new[] {@"llvm-mingw\bin", "ninja", "python"}) path.Add(Path.Combine(portable, sub));
@@ -226,12 +270,15 @@ class Launcher {
             // UTF-8 for all that Python reads and prints. In the old code page of Windows some letters of a folder's name stop the setup.
             args.InsertRange(0, new[] {"-I", "-X", "utf8", "-B", Path.Combine(tmp, @"tools\desktop.py")});
             int code = Run(python, args, quiet);
-            if (code != 0 && interactive) MessageBox.Show("Rumble Racing stopped with an error. The console window and the logs folder in\n" +
+            string told = code != 0 && interactive ? Told(logs, begun) : null;
+            if (told != null) MessageBox.Show(told + "\n\nThis is also in the newest file in " + logs, Title);
+            else if (code != 0 && interactive) MessageBox.Show("Rumble Racing stopped with an error. The console window and the logs folder in\n" +
                 data + "\nsay why.", Title);
             return code;
         } catch (Exception e) {
-            Console.Error.WriteLine("Error: " + e.Message);
-            if (interactive) MessageBox.Show(e.Message, Title);
+            string said = logs == null ? "Error: " + e.Message : Record(logs, e.Message + (Stopped(e) != null ? " " + Stopped(e) : ""));
+            Console.Error.WriteLine(said);
+            if (interactive) MessageBox.Show(said, Title);
             return 1;
         } finally {
             try { if (Directory.Exists(tmp)) Directory.Delete(tmp, true); } catch (IOException) {} catch (UnauthorizedAccessException) {}

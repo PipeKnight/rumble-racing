@@ -251,7 +251,7 @@ class Player(unittest.TestCase):
                     print("a step")
                     raise RuntimeError("a reason")
             text = path.read_text(encoding="utf-8")
-            self.assertTrue("a step" in text and "Error: a reason" in text and str(path) in out.getvalue(), text)
+            self.assertTrue("a step" in text and text.endswith("The setup stopped: a reason\n") and str(path) in out.getvalue(), text)
             self.assertNotIn(str(Path.home()), text)
 
     def test_no_part_of_the_setup_outlives_it(self):

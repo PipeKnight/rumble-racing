@@ -2,6 +2,14 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## Next version, 1.0.3
+
+- A setup that fails ends with its reason and the first error of the build, on the screen and in the newest `.log` (`tools/failure.py`; the Windows program does the same for what comes before Python). The idea is from my WRC: Rally Evolved port. Tested with made-up builds
+  that fail; the codes that Windows gives for a stopped program are only simulated.
+- The Windows job sets the finished EXE up as a browser saves it, marked as downloaded, both as RecompLauncher starts it and with a chosen disc. It has not run yet.
+- Opening the disk image on GitHub's Mac is tried up to three times.
+- A disc image that ends in the middle of a sector is called incomplete. Tried with pieces of the real image.
+
 ## 2026-12-30 · Letters in the folder's name stopped the setup on Windows
 
 Python reads and prints in the old code page of Windows, and the translator names its files in UTF-8. So some letters in the path of the data folder, such as a user's name, stopped the setup: every letter that the code page lacks, and also some that it has, such as Á, Í and Ý

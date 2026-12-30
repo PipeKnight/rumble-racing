@@ -17,7 +17,7 @@ import backend
 from build import ROOT, run
 from desktop import ROUTES, TITLE, digest
 
-NEXT = "1.0.2"  # the only place that names the version
+NEXT = "1.0.3"  # the only place that names the version
 # A release build asks for this version by name (RELEASE_VERSION, set by a manual start of the workflow). Every other build says -dev.
 VERSION = NEXT if os.environ.get("RELEASE_VERSION") else NEXT + "-dev"
 if os.environ.get("RELEASE_VERSION") not in (None, "", NEXT):
@@ -26,7 +26,7 @@ NAME = "RumbleRacing"
 APP_ID = "io.github.PipeKnight.RumbleRacing"
 PROFILE = ROOT / "recomplauncher.json"
 PACKAGING = ROOT / "packaging"
-TOOLS = ("tools/backend.py", "tools/build.py", "tools/desktop.py", "tools/disc.py", "tools/entries.txt", "tools/linux-sdk.explicit",
+TOOLS = ("tools/backend.py", "tools/build.py", "tools/desktop.py", "tools/disc.py", "tools/entries.txt", "tools/failure.py", "tools/linux-sdk.explicit",
          "tools/linux_tools.py", "tools/together.py", "tools/translate.py", "tools/vectors.py", "tools/view.py", "tools/vu0.py",
          *(f"third_party/gamecontrollerdb/{name}" for name in ("gamecontrollerdb.txt", "LICENSE", "COMMIT")))
 FOLDERS = ("cmake", "runtime", "recomp", "host", "tests")
@@ -54,6 +54,11 @@ def portable_installer(source):
     script = script[:script.index("function Write-EnvFiles")] + script[script.index("function Show-Version"):]
     script = "\n".join(line for line in script.splitlines() if not line.strip().startswith(
         ("Write-EnvFiles", "Show-Version 'bash'", "Show-Version 'busybox'", "Say 'Next:", "Say '  bash ")))
+    # The reason of a failure for packaging/Launcher.cs: a launcher shows only the last lines.
+    say = '        Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red\n'
+    if script.count(say) != 1:
+        raise RuntimeError("The end of the runtime's tool installer has changed")
+    script = script.replace(say, say + "        if ($env:SETUP_REASON) { [IO.File]::WriteAllText($env:SETUP_REASON, $_.Exception.Message) }\n")
     if "bypass" in script.lower() or script.count("    @{ Name = '") != 4:
         raise RuntimeError("The runtime's tool installer has changed")
     return script + "\n"
@@ -198,7 +203,7 @@ def macos(stage, app, output):
     run("codesign", "--verify", "--strict", contents.parent)
     image, bundle, mount = output / f"{NAME}-macOS-arm64.dmg", output / f"{NAME}-macOS-arm64.zip", stage / "mount"
     run("hdiutil", "create", "-quiet", "-ov", "-volname", NAME, "-srcfolder", folder, "-format", "UDZO", image)
-    run("hdiutil", "attach", "-quiet", "-readonly", "-nobrowse", "-mountpoint", mount, image)
+    attach(image, mount)
     try:
         smoke(mount / f"{NAME}.app/Contents/MacOS" / NAME, stage)
     finally:
@@ -212,6 +217,18 @@ def macos(stage, app, output):
     run("codesign", "--verify", "--strict", stage / f"unpacked/{NAME}.app")
     smoke(stage / f"unpacked/{NAME}.app/Contents/MacOS" / NAME, stage)
     return [image, bundle]
+
+
+def attach(image, mount, tries=3, pause=5):
+    """Open the finished disk image. GitHub's Mac now and then refuses it once, right after it was made. (From the Enthusia project, 0d604de.)"""
+    for left in reversed(range(tries)):
+        try:
+            return run("hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, image)
+        except subprocess.CalledProcessError as error:
+            if not left:
+                raise
+            print(f"The disk image did not open (hdiutil {error.returncode}), {left} more {'try' if left == 1 else 'tries'}", file=sys.stderr, flush=True)
+            time.sleep(pause)
 
 
 def main():

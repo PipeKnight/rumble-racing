@@ -19,6 +19,7 @@ PROGRAMS = {b"/BASLUS-20174RUMRAC": ("SLUS_201.74", "SLUS-20174", "NTSC")}
 KNOWN = "e3c2c19b5fdeeac9fb1f5a9b893346e7892e564796fa2f74fc40ae17a8ade594"  # the unchanged boot program
 SYNC = b"\0" + b"\xff" * 10 + b"\0"
 PVD = b"\x01CD001"
+AGAIN = "Copy the disc or the image again"
 
 
 def layout(path):
@@ -29,12 +30,15 @@ def layout(path):
             f.seek(16 * stride)
             head = f.read(64)
             if stride == 2048:
-                if head.startswith(PVD) and size % stride == 0:
-                    return stride, 0
-            elif head.startswith(SYNC) and size % stride == 0:
-                offset = {1: 16, 2: 24}.get(head[15])
-                if offset and head[offset:].startswith(PVD):
-                    return stride, offset
+                offset = 0 if head.startswith(PVD) else None
+            else:
+                offset = {1: 16, 2: 24}.get(head[15]) if head.startswith(SYNC) else None
+                if offset and not head[offset:].startswith(PVD):
+                    offset = None
+            if offset is not None:
+                if size % stride:  # a copy or download that broke off
+                    raise ValueError(f"This disc image is incomplete: it ends after {size / 1e6:.0f} MB, in the middle of a sector. {AGAIN}")
+                return stride, offset
     raise ValueError(f"{path.name} is not a disc image that can be read here. Use .iso, or .bin or .mdf with raw CD sectors; other forms, such as .chd or .cso, "
                      "have to be converted to .iso first")
 
@@ -72,7 +76,7 @@ class Image:
 
     def read(self, at, size):
         if at + size > self.size:
-            raise ValueError("Truncated image")
+            raise ValueError(f"This disc image is incomplete: it ends after {self.size / 1e6:.0f} MB, before the files that the game needs. {AGAIN}")
         if self.stride == 2048:
             self.file.seek(at)
             return self.file.read(size)
@@ -143,8 +147,7 @@ def complete(image):
     no measure: a good copy may leave out the empty sectors at its end."""
     here, (needed, name) = image.size // 2048, max((start + (size + 2047) // 2048, name) for name, (start, size) in image.files.items() if size)
     if needed > here:
-        raise ValueError(f"This disc image is incomplete: it ends after {here * 2048 / 1e6:.0f} MB, but {name} reaches to {needed * 2048 / 1e6:.0f} MB. "
-                         "Copy the disc or the image again")
+        raise ValueError(f"This disc image is incomplete: it ends after {here * 2048 / 1e6:.0f} MB, but {name} reaches to {needed * 2048 / 1e6:.0f} MB. {AGAIN}")
 
 
 def known(report):

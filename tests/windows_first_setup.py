@@ -4,7 +4,10 @@ Windows marks such a file. In other ports of mine .NET then refused to load the 
 has no such step, and this keeps it so. Both ways: --prepare, as RecompLauncher starts it, and the start of the game with a chosen disc, as after a
 double-click. The disc is a made-up one: the setup installs the tools and starts its Python, which finds that the program on the disc is not the
 game. A setup that cannot work has to end with its reason, and the newest log has to hold it. No game data. (From the Wangan Midnight project, 86529d4,
-and WRC: Rally Evolved, 30efc0f.)"""
+and WRC: Rally Evolved, 30efc0f.)
+
+Then what tools/tidy.py does after a finished setup: the compiler that it leaves still has to compile a library, a start for playing fetches nothing, and a
+setup brings the rest back from the internet. The steps after this one build with exactly these tools."""
 import os
 from pathlib import Path
 import shutil
@@ -14,9 +17,44 @@ import tempfile
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[1] / "tools")]
 import failure  # noqa: E402
+from launcher_zip import launcher_zip  # noqa: E402
 from test_disc import plain  # noqa: E402
+import tidy  # noqa: E402
 
 TOOLS = "llvm-mingw/bin/clang++.exe", "cmake/bin/cmake.exe", "ninja/ninja.exe", "python/python.exe"
+
+
+def size(folder):
+    return sum(f.stat().st_size for f in folder.rglob("*") if f.is_file()) >> 20
+
+
+def cleaned(exe, data, folder):
+    """The clean-up with the real tools. Returns what is wrong."""
+    portable, faults = data / "cache/portable", []
+    there = [portable / name for name in TOOLS]
+    system = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0"
+    with launcher_zip(exe.read_bytes()) as archive:
+        archive.extract("portable.ps1", folder)
+
+    def install(*more):  # as packaging/Launcher.cs does it; the modules of PowerShell 7 do not load in Windows PowerShell
+        subprocess.run([system / "powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned", "-File", folder / "portable.ps1", "-Dir", portable, *more],
+                       env=dict(os.environ, PSModulePath=str(system / "Modules")), stdin=subprocess.DEVNULL, check=True, timeout=1200)
+        return [file.is_file() for file in there]
+    before = size(portable)
+    tidy.tools(portable, data / "cache/setup/downloads")
+    print(f"== the clean-up: the tools take {size(portable)} MB instead of {before}", flush=True)
+    if [file.is_file() for file in there] != [True, False, False, True] or not (portable / "tidied.txt").is_file() or (portable / "llvm-mingw/python").exists():
+        faults.append(f"the clean-up left something else: {[file.name for file in there if file.is_file()]}")
+    (folder / "late.cpp").write_text("#include <immintrin.h>\n#include <cmath>\n#include <cstdint>\n#include <vector>\n"
+                                     'extern "C" __declspec(dllexport) int late(int n) { std::vector<float> v(n, 4.0f); float s = 0; for (float x : v) s += std::sqrt(x); return int(s); }\n')
+    subprocess.run([there[0], "-shared", "-O2", folder / "late.cpp", "-o", folder / "late.dll"], check=True, timeout=300, stdin=subprocess.DEVNULL)
+    print(f"the compiler that stays made a library of {(folder / 'late.dll').stat().st_size} bytes", flush=True)
+    if install("-Play") != [True, False, False, True]:
+        faults.append("a start for playing brought tools back that only a setup needs")
+    if install() != [True] * 4:
+        faults.append("a setup did not bring all tools back")
+    (portable / "tidied.txt").unlink()
+    return faults
 
 
 def main():
@@ -50,9 +88,11 @@ def main():
         (taken / "cache").mkdir(parents=True)
         (taken / "cache/portable").write_text("a file where the tools should go")
         run("a setup that cannot work", ["--prepare"], taken, "The setup stopped: The build tools could not be installed: ", True)
+        if not faults:
+            faults += cleaned(exe, data, folder)
     if faults:
         sys.exit("\n".join(faults))
-    print("A marked EXE installs the build tools and starts the setup, and a failed setup says why")
+    print("A marked EXE installs the build tools and starts the setup, a failed setup says why, and the tools that the clean-up takes away come back")
 
 
 if __name__ == "__main__":

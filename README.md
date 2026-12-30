@@ -42,6 +42,7 @@ tools cannot take, such as `:` `,` or `[`, they go to `~/.local/share/game-build
 converted copy. Later starts go straight to the game. If something fails, the newest file in the folder `logs` says why.
 
 **The data folder** holds everything of the game: memory card, keys, quick saves, logs, the build tools and the compiled game. Deleting it removes the game. The program says at the start where it is.
+From 1.0.3 on, the setup deletes at its end what only it needed. On Windows about 0.5 GB stay, most of it the compiler: the game compiles vector programs that turn up while you play. If an update has to compile the game again, it says so and downloads about 115 MB of build tools.
 
 - **Windows, from 1.0.3 on:** the first start asks for the folder, shows the free space of the drive and suggests `RumbleRacingRecomp` beside the program. If you have played an older version, its folder stays in use: `%LOCALAPPDATA%\RumbleRacingRecomp`.
   To move it, hold Shift while you start the program, or start it with `--move`. A small file `RumbleRacingRecomp.txt` in `%LOCALAPPDATA%` only notes the folder, so that a newer program finds it. `--where` lists where everything is.
@@ -98,7 +99,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
 - `patches/test-driver.patch` comes from the Enthusia project.
 - Shared fixes in `patches/` from the sister projects Enthusia (`late-depth`, `slow-seconds`, `no-software-card` and the check that goes with it), WRC: Rally Evolved (`start-hint`, and most of `driving-keys`), Wangan Midnight
   (`no-software-card` in its corrected form, `prepare_programs()` in `tools/desktop.py`, the EXE's way to leave its console, `load-pads` and the `PS2_PAD_EMPTY` setting in `pad-ports`), The Fast and the Furious (`held-textures`,
-  `live-sse41`, `vif-in-place`, `no-sdl-picture`, the `--simd` choice and `packaging/GameFolder.cs`), Kaido Battle 2 (`build-simd`, `vu-xgkick-delay`, and `warm_card()` in `tools/desktop.py`),
+  `live-sse41`, `vif-in-place`, `no-sdl-picture`, the `--simd` choice and `packaging/GameFolder.cs` and `tools/tidy.py`), Kaido Battle 2 (`build-simd`, `vu-xgkick-delay`, and `warm_card()` in `tools/desktop.py`),
   Battle Gear 3 (the disc check in `packaging/Launcher.cs`, the `vu0-` patches and `tools/vu0.py`, `sound-driver`, `silent-clock`, the latter in the form of Initial D Special Stage, and the textures in `host-uploads`), Enthusia
   (`fullscreen-guard` and the rule for the runtime files in `tools/package.py`), Racing Battle (`exact-lines`, `host-uploads`), Bomberman Kart (`texel-rounding`, `state-version-message`), WRC 3 (`gif-path3`, the `iop-` and `gs-clut-`
   patches, `headless-exit`, `decode-index`, and `tools/together.py` with its test) and WRC 4 (`ee-dynamic-delay-slot`).

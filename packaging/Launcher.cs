@@ -163,7 +163,7 @@ class Launcher {
         return null;
     }
 
-    static int InstallTools(string powershell, string tmp, string portable) {
+    static int InstallTools(string powershell, string tmp, string portable, bool play) {
         string key;
         using (var hash = SHA256.Create())
             key = BitConverter.ToString(hash.ComputeHash(Encoding.UTF8.GetBytes(Path.GetFullPath(portable).ToUpperInvariant())));
@@ -173,8 +173,10 @@ class Launcher {
                 if (!gate.WaitOne(TimeSpan.FromMinutes(30))) throw new TimeoutException("Another tool installation is still running.");
             } catch (AbandonedMutexException) {}
             try {
-                return Run(powershell, new List<string> {"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
-                    "-File", Path.Combine(tmp, "portable.ps1"), "-Dir", portable});
+                var options = new List<string> {"-NoProfile", "-NonInteractive", "-ExecutionPolicy", "RemoteSigned",
+                    "-File", Path.Combine(tmp, "portable.ps1"), "-Dir", portable};
+                if (play) options.Add("-Play");
+                return Run(powershell, options);
             } finally {
                 gate.ReleaseMutex();
             }
@@ -215,7 +217,7 @@ class Launcher {
         IDisposable held = null;
         bool named = false;
         try {
-            var folder = new GameFolder(Title, Files, 2560L << 20, 1536L << 20, "cache", "RumbleRacing.ps2", "keys.ini", "disc.txt");
+            var folder = new GameFolder(Title, Files, 2560L << 20, 512L << 20, "cache", "RumbleRacing.ps2", "keys.ini", "disc.txt");
             string data = Option(args, "--data-dir");
             named = data != null;  // RecompLauncher and whoever else says where; then nothing here changes
             data = named ? Path.GetFullPath(data) : folder.Find(interactive);
@@ -278,28 +280,42 @@ class Launcher {
             using (var archive = new ZipArchive(resource)) archive.ExtractToDirectory(tmp);
             Environment.SetEnvironmentVariable("RUMBLE_RACING_DATA", data);
             string portable = Path.Combine(data, "cache", "portable");
-            if (!args.Contains("--direct")) {
+            // After a finished setup tools/tidy.py deletes the tools that only a setup needs, and says so in this file.
+            string tidied = Path.Combine(portable, "tidied.txt");
+            bool direct = args.Contains("--direct"), play = File.Exists(tidied);
+            // UTF-8 for all that Python reads and prints. In the old code page of Windows some letters of a folder's name stop the setup.
+            args.InsertRange(0, new[] {"-I", "-X", "utf8", "-B", Path.Combine(tmp, @"tools\desktop.py")});
+        start:
+            if (!direct) {
                 string powershell = Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
                 // Modules of PowerShell 7 do not load in Windows PowerShell.
                 Environment.SetEnvironmentVariable("PSModulePath", Path.Combine(Path.GetDirectoryName(powershell), "Modules"));
                 string reason = Path.Combine(tmp, "reason.txt");
                 Environment.SetEnvironmentVariable("SETUP_REASON", reason);
-                int status = InstallTools(powershell, tmp, portable);
+                int status = InstallTools(powershell, tmp, portable, play);
                 if (status != 0) throw new InvalidOperationException("The build tools could not be installed" +
                     (File.Exists(reason) ? ": " + File.ReadAllText(reason) : " (PowerShell ended with code " + status + "); see the messages above."));
+                if (!play) File.Delete(tidied);  // only now, so that a finished game still starts when the tools could not be fetched
             }
             string python = Path.Combine(portable, @"python\python.exe");
             if (!File.Exists(python)) throw new InvalidOperationException(logs == null ? "The game is not prepared yet; run --prepare"
                 : "The build tools lack python.exe, although they were installed. A virus scanner may have removed it.");
             var path = new List<string>();
-            if (!args.Contains("--direct")) path.Add(CMakeBin(portable, tmp.Contains("[") ? plain : tmp));
+            if (!direct && !play) path.Add(CMakeBin(portable, tmp.Contains("[") ? plain : tmp));
             foreach (string sub in new[] {@"llvm-mingw\bin", "ninja", "python"}) path.Add(Path.Combine(portable, sub));
             path.Add(Environment.SystemDirectory);
             Environment.SetEnvironmentVariable("PATH", String.Join(";", path));
             Environment.SetEnvironmentVariable("CXX", "clang++");
-            // UTF-8 for all that Python reads and prints. In the old code page of Windows some letters of a folder's name stop the setup.
-            args.InsertRange(0, new[] {"-I", "-X", "utf8", "-B", Path.Combine(tmp, @"tools\desktop.py")});
+            Environment.SetEnvironmentVariable("RUMBLE_RACING_TOOLS", play ? "tidied" : null);
             int code = Run(python, args, quiet);
+            if (code == 8 && play && !direct) {  // NEED_TOOLS in tools/desktop.py, after an update for example
+                const string again = "The game has to be compiled again, because of an update or because its files changed. That needs about 115 MB of build tools from the internet.";
+                Console.WriteLine(again);
+                Console.WriteLine("progress 0.01 Downloading about 115 MB of build tools");
+                if (interactive && MessageBox.Show(again + "\n\nMemory card, keys and quick saves stay as they are.", Title, MessageBoxButtons.OKCancel) != DialogResult.OK) return 0;
+                play = false;
+                goto start;
+            }
             string told = code != 0 && interactive ? Told(logs, begun) : null;
             if (told != null) MessageBox.Show(told + "\n\nThis is also in the newest file in " + logs + Elsewhere(told, named), Title);
             else if (code != 0 && interactive) MessageBox.Show("Rumble Racing stopped with an error. The console window and the logs folder in\n" +

@@ -6,6 +6,9 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
 
 - Windows: the first start asks for the folder, and `--move` or Shift moves an installation (`packaging/GameFolder.cs`, from my The Fast and the Furious port). `tests/windows_folder.py` presses the buttons of the real windows with a made-up game: first start, moving on one drive
   and to another, a move that is cut off, folders that cannot be used, a setup that fails.
+- After the setup, whatever only the setup needed is deleted (`tools/tidy.py`, from the same port). Tried under Wine with the real disc, over a folder of 1.0.2 in the old place: it is found there and updated, card, keys and quick saves stay the same byte for byte, and 506 MB are left of 1,274
+  (the compiler 353, Python 22, the game 59, the rest is the player's). It starts, moves to another drive and starts there without a new setup. With no vector program prepared, the start of a race compiles them with the compiler that stays: 14 of 14 pictures are the same. A damaged game is
+  compiled again and cleaned again. The same on Linux, where the build's folder shrinks to 32 MB. The download of the tools after a clean-up runs in the Windows job only, which has not run yet.
 - A setup that fails ends with its reason and the first error of the build, on the screen and in the newest `.log` (`tools/failure.py`; the Windows program does the same for what comes before Python). The idea is from my WRC: Rally Evolved port. Tested with made-up builds
   that fail; the codes that Windows gives for a stopped program are only simulated.
 - The Windows job sets the finished EXE up as a browser saves it, marked as downloaded, both as RecompLauncher starts it and with a chosen disc. It has not run yet.

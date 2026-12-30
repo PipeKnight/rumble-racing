@@ -50,6 +50,14 @@
         {"label": "4:3, as on the PS2", "args": []},
         {"label": "16:9, wider view, but the race display and menus are stretched", "args": ["--widescreen"]}
       ]
+    },
+    {
+      "id": "vsync", "label": "VSync", "in": "args",
+      "choices": [
+        {"label": "As set in the game's F1 menu", "args": []},
+        {"label": "On", "args": ["--vsync", "on"]},
+        {"label": "Off", "args": ["--vsync", "off"]}
+      ]
     }
   ],
   "saves": ["{data}/RumbleRacing.ps2", "{data}/keys.ini"],

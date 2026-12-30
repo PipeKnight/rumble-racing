@@ -52,7 +52,9 @@ From 1.0.3 on, the setup deletes at its end what only it needed. On Windows abou
 
 On Linux and macOS, `RUMBLE_RACING_DATA` or `--data-dir` names another folder. Graphics drivers keep their own stores of finished graphics programs elsewhere.
 
-- **F1**, or Select and Start together, opens the menu: quick saves, picture, resolution, keys, quit.
+- **F1**, or Select and Start together, opens the menu: quick saves, picture, resolution, display settings, keys, quit.
+- **Display settings** in F1 holds full screen, window size, VSync, less input lag and the pictures a second. A change counts at once and is kept in `keys.ini`. With VSync off the picture may tear. *Less input lag* lets no picture wait to be drawn; it can cost
+  speed on slow PCs. Until you choose, the game runs as before. `--vsync on` or `off` and `--size` at the start win over the menu, which then says so.
 - **Keyboard:** W accelerates, S brakes and reverses, A and D or the arrow keys steer, Space with a direction does stunts in the air, Q and E use the power-ups, B looks
   back, C changes the view, R puts the car back on the track, H or the up arrow is the horn and Escape pauses. In the menus the arrow keys move, Enter chooses and
   Backspace goes back. These keys are new in 1.0.0; a `keys.ini` with changed keys stays as it is.

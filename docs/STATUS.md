@@ -906,3 +906,15 @@ Open or not looked at:
   `tools/translate.py` drops everything above the end of the code at `0x1D7BB0`.
 - `boot` (3,600 frames), `menu` (4,800) and `race1` (8,400) passed in software with the vector
   interpreter.
+
+## 30 December 2026: display settings in F1
+
+[f1-display-settings.patch](../patches/f1-display-settings.patch) is from my [Battle Gear 3](https://github.com/PipeKnight/battle-gear-3) port (38e429b); its status file has the measurements of *Less input lag*. Only the surroundings in `CMakeLists.txt` and `host/window.cpp`
+are other ones here. Not in a released version yet.
+
+- F1 has a page "Display settings" in the place of the line "Full screen": full screen, window size, VSync, less input lag, show speed. `keys.ini` keeps the choices as `window_size`, `vsync`, `less_lag` and `show_speed`; `--vsync` and `--size` win over them.
+- Without a choice, and with less input lag as well, the race of `tests/prepare.route` gives the same 12 pictures as 1.0.2 and ends in the same state after 6,001 frames (software renderer).
+- In a window on a virtual screen with an NVIDIA card, after an update of a 1.0.2 installation, with real keys: each line changes at once and is kept for the next start. 960x720 went to 1280x960, full screen and back; VSync changed the mode through WebGPU and through SDL; a quick save and
+  a quick load worked with all of it on. With `--vsync off --size 640x480` both lines say that they were set at the start, and F1 leaves them and the file alone. The memory card and the player's other files stayed unchanged by the update.
+- `ps2displaysettingstest` runs in the package check.
+- Not tried: a race with less input lag on a computer that runs at full speed, a real Windows PC, a Mac.

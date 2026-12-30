@@ -56,6 +56,26 @@ def finish(build, source, compiler):
         shutil.copyfile(dll, build / dll.name)
 
 
+def forget_old_places(build, source):
+    """Go on with a build folder only if it was made from the same sources by the CMake that runs now, because its files name both. The CMake can be another
+    one: with square brackets in the path every start of the Windows program runs a copy of its own, and a package manager moves CMake with every version.
+    Finished objects stay where that is possible. (The idea is from my WRC 3 port, 518deb3.)"""
+    cache, ninja = build / "CMakeCache.txt", build / "build.ninja"
+    said = cache.read_text(encoding="utf-8", errors="replace") if cache.is_file() else ""
+    if said and f"CMAKE_HOME_DIRECTORY:INTERNAL={source.as_posix()}\n" not in said:
+        shutil.rmtree(build)  # made from other sources: CMake refuses to go on with it
+        return
+    used, now = re.search(r"^CMAKE_COMMAND:INTERNAL=(.+)$", said, re.M), shutil.which("cmake")
+    try:
+        same = not used or not now or os.path.samefile(used[1], now)
+    except OSError:
+        same = False  # it is gone
+    if not same:  # also if it is still there: the copy of a start that was closed by force may lack files by now
+        ninja.unlink(missing_ok=True)
+    if said and not ninja.is_file():
+        cache.unlink()  # also left by a failed compiler check
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--disc", type=Path, help="plain 2048-byte image; without it the program already in game/ below --work is built")
@@ -73,11 +93,7 @@ def main():
     source = work / ("src-" + backend.revision()[:12])
     backend.prepare(source, args.downloads.resolve())
     build = work / args.build
-    cache = build / "CMakeCache.txt"
-    if cache.is_file() and f"CMAKE_HOME_DIRECTORY:INTERNAL={source.as_posix()}\n" not in cache.read_text():
-        shutil.rmtree(build)  # made from other sources: CMake refuses to go on with it
-    elif cache.is_file() and not (build / "build.ninja").is_file():
-        cache.unlink()  # left by a failed compiler check
+    forget_old_places(build, source)
     cxx = os.environ.get("CXX", "clang++")
     configure = ["cmake", "-S", source, "-B", build, "-G", "Ninja", "-DCMAKE_BUILD_TYPE=Release",
                  f"-DCMAKE_CXX_COMPILER={cxx}", f"-DCMAKE_CXX_FLAGS={simd_flags(cxx, args.simd)}", "-DCMAKE_REQUIRE_FIND_PACKAGE_SDL2=ON"]

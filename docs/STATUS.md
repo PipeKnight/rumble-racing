@@ -2,6 +2,14 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## 2026-12-30 · Letters in the folder's name stopped the setup on Windows
+
+Python reads and prints in the old code page of Windows, and the translator names its files in UTF-8. So some letters in the path of the data folder, such as a user's name, stopped the setup: every letter that the code page lacks, and also some that it has, such as Á, Í and Ý
+on a Western Windows, Ł, Ę, Ń and Ř on a Central European one, and the capital И on a Russian one. Now every part of the setup uses UTF-8.
+
+Under Wine with the code page 1252, whole setups from the disc in a folder named "José Ł Ж": 1.0.2 fails, with its output in a pipe and in a console; with this change the setup finishes, in both. The other code pages are worked out from their tables, not tried. The Windows job now builds
+in a folder with such letters; it has not run yet.
+
 ## 2026-12-30 · The finished files of 1.0.2
 
 Built on GitHub from b40be21. Checked before the release, with the files players get. The disc image is my own.

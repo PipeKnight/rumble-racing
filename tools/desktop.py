@@ -294,7 +294,7 @@ def setup(args):
         discs.convert(args.disc, image)
     (slot / "ready.json").unlink(missing_ok=True)
     progress(0.04, "Translating the game")
-    with together.started([sys.executable, "-I", "-B", ROOT / "tools/build.py", "--work", slot, "--downloads", base / "downloads", "--jobs", str(args.jobs),
+    with together.started([sys.executable, "-I", "-X", "utf8", "-B", ROOT / "tools/build.py", "--work", slot, "--downloads", base / "downloads", "--jobs", str(args.jobs),
                            "--entries", ENTRIES, "--simd", args.cpu], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           text=True, encoding="utf-8", errors="replace") as build:
         shown = 0.0

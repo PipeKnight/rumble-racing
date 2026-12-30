@@ -89,12 +89,12 @@ def main():
         return
     game = work / "game"
     if args.disc:
-        run(sys.executable, "-B", ROOT / "tools/disc.py", "extract", args.disc.resolve(), game)
+        run(sys.executable, "-X", "utf8", "-B", ROOT / "tools/disc.py", "extract", args.disc.resolve(), game)
     entries = args.entries or (ROOT / "tools/entries.txt" if args.disc else None)
     known = ["--scan", scanner(work / "scanner")] if args.scan else ["--entries", entries] if entries else []
-    run(sys.executable, "-B", ROOT / "tools/translate.py", build / ("eerecomp" + EXE), game, *known)
+    run(sys.executable, "-X", "utf8", "-B", ROOT / "tools/translate.py", build / ("eerecomp" + EXE), game, *known)
     if entries:  # the game itself, not the small program that tests the packages
-        run(sys.executable, "-B", ROOT / "tools/vu0.py", build / ("vurecomp" + EXE), game)
+        run(sys.executable, "-X", "utf8", "-B", ROOT / "tools/vu0.py", build / ("vurecomp" + EXE), game)
     run(*configure, f"-DPS2_GENERATED={game / 'generated'}")
     run(*make, "ps2run")
     if os.name == "nt":

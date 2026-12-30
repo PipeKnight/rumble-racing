@@ -1,7 +1,8 @@
 """Test the tools inside an unpacked player package without any game data.
 
 A tiny made-up PlayStation 2 program is translated, compiled with the complete runner and run: headless at 50 Hz, then twice in a
-window on SDL's dummy screen, where the second start must reuse the vector programs the first one compiled."""
+window on SDL's dummy screen, where the second start must reuse the vector programs the first one compiled. The folder's name has letters that
+the old code pages of Windows cannot take."""
 import argparse
 import os
 from pathlib import Path
@@ -41,13 +42,13 @@ def main():
     import backend
     import desktop
     assert backend.ROOT == support
-    with tempfile.TemporaryDirectory(prefix="no disc [test] ", dir=support.parent) as temp:
+    with tempfile.TemporaryDirectory(prefix="no disc [test] \u0141 \u0418 ", dir=support.parent) as temp:
         work = Path(temp)
         (work / "game").mkdir()
         program = work / "game/TEST.ELF"
         program.write_bytes(fixture())
         (work / "game/disc.json").write_text('{"program": "TEST.ELF"}')
-        subprocess.run([sys.executable, "-I", "-B", support / "tools/build.py", "--work", work, "--downloads", support.parent / "downloads",
+        subprocess.run([sys.executable, "-I", "-X", "utf8", "-B", support / "tools/build.py", "--work", work, "--downloads", support.parent / "downloads",
                         "--jobs", str(args.jobs), "--simd", "auto"], check=True)
         compiler = shutil.which(os.environ.get("CXX", "clang++"))
         env = desktop.environment(work, compiler, "software")

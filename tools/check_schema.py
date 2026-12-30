@@ -4,6 +4,7 @@ Asks the website a few times. If it does not answer, the same file comes from th
 below. A wrong recomplauncher.json fails either way; the website alone never does. If it has another schema by now, that one counts, and a warning says so.
 
 The schema itself is not kept here: it is part of RecompLauncher (GPL-3.0), and this project has another licence. Needs curl and the jsonschema module."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -69,4 +70,5 @@ def main():
 
 
 if __name__ == "__main__":
+    argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter).parse_args()
     main()

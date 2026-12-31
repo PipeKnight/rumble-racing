@@ -304,6 +304,8 @@ class Player(unittest.TestCase):
             (slot / "build").mkdir(parents=True)
             (slot / desktop.RUNNER).write_text("game")
             (slot / "build/build.ninja").write_text("old")
+            (slot / "tmplz5xp7ww").mkdir()  # of a clean-up that was ended by force
+            (slot / "tmplz5xp7ww/misses.txt").write_text("")
             (slot / "ready.json").write_text(json.dumps({desktop.RUNNER: desktop.digest(slot / desktop.RUNNER)}))
             args = argparse.Namespace(disc=temp / "disc.bin", data_dir=temp, setup_dir=temp / "setup", direct=False, jobs=1, cpu="auto", api="software")
             with mock.patch.object(desktop, "slot_for", lambda *a: (slot, sys.executable)), mock.patch.object(desktop.discs, "known", lambda report: None), \
@@ -312,6 +314,7 @@ class Player(unittest.TestCase):
                 image = desktop.setup(args)[2]
                 self.assertTrue(image.is_file() and image.read_bytes() == plain())
                 self.assertFalse((slot / "build/build.ninja").exists())
+                self.assertEqual(list(slot.glob("tmp*")), [])
                 desktop.setup(args)
                 self.assertEqual(starts.call_count, 1)
                 image.unlink()
@@ -327,6 +330,39 @@ class Player(unittest.TestCase):
                     desktop.setup(args)
                 self.assertFalse(log.exists())
             self.assertEqual(said.getvalue().count("Deleting what only the setup needed"), 1)
+
+    def test_the_tests_for_windows_find_every_name_they_use(self):
+        """They run on Windows only, so a missing name would show there first. Each is loaded here, and what it takes from this project's modules has to be there."""
+        files = sorted((ROOT / "tests").glob("windows_*.py"))
+        self.assertGreater(len(files), 2)
+        code = "import runpy,sys"
+        if os.name != "nt":  # stand-ins for what only Windows has; subprocess has to be loaded before them
+            code += ",ctypes,subprocess;from unittest import mock;ctypes.WinDLL=ctypes.windll=mock.MagicMock();ctypes.WINFUNCTYPE=ctypes.CFUNCTYPE;sys.modules['msvcrt']=mock.MagicMock()"
+        code += ";runpy.run_path(sys.argv[1],run_name='loaded')"
+        own = {path.stem for folder in ("tests", "tools") for path in (ROOT / folder).glob("*.py")}
+        for path in files:
+            with self.subTest(path.name), mock.patch.object(sys, "path", [str(ROOT / "tests"), str(ROOT / "tools"), *sys.path]):
+                done = subprocess.run([sys.executable, "-B", "-c", code, path], env=dict(os.environ, SystemRoot=os.environ.get("SystemRoot", "C:/Windows")), stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr[-600:])
+                tree = ast.parse(path.read_text(encoding="utf-8"))
+                taken = {alias.name for node in ast.walk(tree) if isinstance(node, ast.Import) for alias in node.names} & own
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in taken:
+                        self.assertTrue(hasattr(__import__(node.value.id), node.attr), f"line {node.lineno}: {node.value.id}.{node.attr}")
+                    if isinstance(node, ast.ImportFrom) and node.module in own:
+                        for alias in node.names:
+                            self.assertTrue(hasattr(__import__(node.module), alias.name), f"line {node.lineno}: {node.module}.{alias.name}")
+
+    def test_every_file_that_the_workflow_names_is_in_git(self):
+        named = set()
+        for file in (ROOT / ".github/workflows").glob("*.yml"):
+            named |= set(re.findall(r"(?<![\w./\\-])(?:(?:tests|tools|packaging|patches|docs)/[\w./-]*\.\w+|recomplauncher\.json|LICENSE)\b", file.read_text(encoding="utf-8")))
+        self.assertTrue({"tools/package.py", "recomplauncher.json"} <= named)
+        try:
+            known = subprocess.run(["git", "-C", ROOT, "ls-files"], capture_output=True, text=True, check=True).stdout.splitlines()
+        except (OSError, subprocess.CalledProcessError):
+            self.skipTest("not a checkout")
+        self.assertEqual(sorted(named - set(known)), [])
 
     def test_a_package_is_compared_with_what_it_was_made_from(self):
         import package

@@ -139,3 +139,5 @@ upstream-vu1-jump-flags.patch
 vu1-processor-cleanup.patch
 vu1-add-immediate-guard.patch
 f1-display-settings.patch
+window-size-format.patch
+stop-compilers.patch

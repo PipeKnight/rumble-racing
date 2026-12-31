@@ -21,6 +21,16 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
 - The Windows job sets the finished EXE up as a browser saves it, marked as downloaded, both as RecompLauncher starts it and with a chosen disc.
 - Opening the disk image on GitHub's Mac is tried up to three times.
 - A disc image that ends in the middle of a sector is called incomplete. Tried with pieces of the real image.
+- **No compiler goes on after the game is closed** (`stop-compilers.patch`). Tried on Linux with the real game in a window from the start of a race, while it compiled, with a compiler that was made slow. Closed (with the settings of a test and with those of a player), ended by force and crashed: before, 6 of 6 helper processes were still there a second later each time, now none, and the game itself ends after 0.2 to 1.4 s. "Quit" in F1, Windows and macOS were not tried with the real game.
+- **A stored window size opens in the shape of the picture format** (`window-size-format.patch`, checked by `ps2displaysettingstest` only).
+- Temporary folders of a clean-up that was ended by force are deleted by the next one (unit test).
+- Two unit tests find on Linux what otherwise fails on Windows or on GitHub only: names that the Windows tests use and that do not exist, and files that the workflow names and that are not in Git.
+- The release job also signs from the branch `release-VERSION` of the version it is asked to make, so that the full check can run on the signed files before `main` moves.
+- Open: whether the game uses the automatic places of the smaller texture levels, which this version does not follow. A count over recorded races is still to come.
+
+## After 1.0.2
+
+1.0.2 was released on 31 December 2026 from 0f781df. The next version is 1.0.3.
 
 ## 2026-12-30 · Letters in the folder's name stopped the setup on Windows
 

@@ -1,0 +1,51 @@
+A stored window size opens in the shape of the picture format
+
+By PipeKnight, from my Kaido Racer port (69ad806), after f1-display-settings.patch. A size chosen in the quick menu while the picture had the other
+format opens as high as before and in the shape of the one that is shown. Any other size stays as it is. The part of the original that follows a change
+of the format while the game runs is left out: here the format is chosen at the start. Test: ps2displaysettingstest.
+
+diff --git a/host/display_settings.hpp b/host/display_settings.hpp
+index 4098284..75886f5 100644
+--- a/host/display_settings.hpp
++++ b/host/display_settings.hpp
+@@ -38,6 +38,12 @@ inline std::vector<Size> offered(Size room, bool wide) {
+     return list;
+ }
+ 
++// A size chosen while the picture had the other format, in the shape of this one and as high as before. Any other size stays as it is.
++inline Size in_format(Size s, bool wide) {
++    const Size narrow{s.h * 4 / 3, s.h}, broad{(s.h * 16 / 9 + 1) / 2 * 2, s.h};
++    return s == (wide ? narrow : broad) ? (wide ? broad : narrow) : s;
++}
++
+ // The next larger (step 1) or smaller (-1) one, round at the ends. A window pulled to another size goes on from there.
+ inline Size next(const std::vector<Size> &list, Size now, int step) {
+     if (list.empty()) return now;
+diff --git a/host/window.cpp b/host/window.cpp
+index ff4aaec..25050cb 100644
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -2588,7 +2588,9 @@ bool open_window(bool fullscreen) {
+     g_size_locked = !ps2::os::env("PS2_WINDOW_SIZE").empty();
+     SDL_Rect screen{};
+     if (SDL_GetDisplayUsableBounds(0, &screen) != 0) screen = {};
+-    if (const auto size = display_settings::window_at_start("", g_keys.display, {screen.w, screen.h}, {}); !g_size_locked && size.w) ps2::os::set_env("PS2_WINDOW_SIZE", display_settings::text(size));
++    display_settings::Values chosen = g_keys.display;
++    chosen.window = display_settings::in_format(chosen.window, ps2::g_options.widescreen);
++    if (const auto size = display_settings::window_at_start("", chosen, {screen.w, screen.h}, {}); !g_size_locked && size.w) ps2::os::set_env("PS2_WINDOW_SIZE", display_settings::text(size));
+     // The picture pace (ps2/pace.hpp): the 'pace' line of keys.ini, unless PS2_PACE is set. The runtime reads it at boot, after this.
+     if (!g_keys.pace.empty() && ps2::os::env("PS2_PACE").empty()) {
+         ps2::os::set_env("PS2_PACE", g_keys.pace);
+diff --git a/tests/display_settings.cpp b/tests/display_settings.cpp
+index ed288e8..d23edec 100644
+--- a/tests/display_settings.cpp
++++ b/tests/display_settings.cpp
+@@ -39,6 +39,8 @@ int main() {
+     }
+     Values autos = v;
+     check(read("vsync", "auto", autos, problem) && read("windowsize", "auto", autos, problem) && autos.vsync == -1 && autos.window == Size{}, "auto is the same as no line");
++    check(in_format({1280, 960}, true) == Size{1706, 960} && in_format({1706, 960}, false) == Size{1280, 960} && in_format({1280, 720}, false) == Size{960, 720}, "the other picture format, as high as before");
++    check(in_format({1280, 960}, false) == Size{1280, 960} && in_format({1000, 700}, true) == Size{1000, 700} && in_format({}, true) == Size{}, "the right shape already, a size pulled by hand, no size");
+     const Size own{960, 720}, screen{1920, 1040};
+     check(window_at_start("", Values{}, screen, own) == own && window_at_start("", v, screen, own) == Size{800, 600}, "the size at the start: own, keys.ini");
+     check(window_at_start("1280x960", v, screen, own) == Size{1280, 960} && window_at_start("huge", v, screen, own) == own, "the size at the start: from outside");

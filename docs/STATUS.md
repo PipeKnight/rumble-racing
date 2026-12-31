@@ -2,7 +2,21 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
-## Next version, 1.0.3
+## 2026-12-31 · The finished files of 1.0.3
+
+Built and signed on GitHub from 2e97fe4. Checked before the release, with the files players get. The disc image is my own.
+
+- Packages: all six files match their checksums, and the signature names the commit. They hold version 1.0.3, the icon and the same RecompLauncher profile; the packaged tools are those of the source.
+- Discs: the Linux package and the EXE accept mine and refuse another game and a file of zeros. A cut image is refused by the Linux package and by the setup of the EXE. `--inspect-disc` of the EXE only reads which game it is, so it accepts a cut one.
+- Linux: a fresh setup in a folder with a space and brackets, and the update of a 1.0.2 folder, each with 71 vector programs ready and 32 MB left. All 48 files of the player are unchanged. Every setting of the RecompLauncher profile starts, VSync included, and Play opens one window.
+- Windows, under Wine: the first start asks for the disc and the folder, suggests one beside the program and leaves nothing in AppData. An installation made by the released 1.0.2 is found in the old place, updated and cleaned (tools 375 MB, game 59 MB), starts, moves to another drive and starts there
+  without a new setup. Card, keys and quick saves are unchanged each time.
+- A race against seven rivals from power-on, 1.0.2 and 1.0.3 side by side, drawn by the processor, 9,000 frames, 150 s: all 360 compared pictures, the sound and the records of all eight cars are equal. The game's own save on the memory card loads: 98 compared pictures and the sound are equal.
+- On a graphics card: the start with the note, the menu and the page "Display settings"; a quick save of 1.0.2 from the middle of a race loads and goes on; a new quick save and its load; closing the window.
+- "Quit" in F1 ends the game at once (drawn by the processor).
+- Not checked: the sound by ear, a real Windows PC with the game, AMD and Intel cards, a real screen, a Mac with a disc.
+
+## 2026-12-31 · What is new in 1.0.3
 
 - Windows: the first start asks for the folder, and `--move` or Shift moves an installation (`packaging/GameFolder.cs`, from my The Fast and the Furious port). `tests/windows_folder.py` presses the buttons of the real windows with a made-up game: first start, moving on one drive
   and to another, a move that is cut off, folders that cannot be used, a setup that fails.
@@ -21,12 +35,12 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
 - The Windows job sets the finished EXE up as a browser saves it, marked as downloaded, both as RecompLauncher starts it and with a chosen disc.
 - Opening the disk image on GitHub's Mac is tried up to three times.
 - A disc image that ends in the middle of a sector is called incomplete. Tried with pieces of the real image.
-- **No compiler goes on after the game is closed** (`stop-compilers.patch`). Tried on Linux with the real game in a window from the start of a race, while it compiled, with a compiler that was made slow. Closed (with the settings of a test and with those of a player), ended by force and crashed: before, 6 of 6 helper processes were still there a second later each time, now none, and the game itself ends after 0.2 to 1.4 s. "Quit" in F1, Windows and macOS were not tried with the real game.
+- **No compiler goes on after the game is closed** (`stop-compilers.patch`). Tried on Linux with the real game in a window from the start of a race, while it compiled, with a compiler that was made slow. Closed (with the settings of a test and with those of a player), ended by force and crashed: before, 6 of 6 helper processes were still there a second later each time, now none, and the game itself ends after 0.2 to 1.4 s. "Quit" in F1 while it compiles, Windows and macOS were not tried with the real game.
 - **A stored window size opens in the shape of the picture format** (`window-size-format.patch`, checked by `ps2displaysettingstest` only).
 - Temporary folders of a clean-up that was ended by force are deleted by the next one (unit test).
 - Two unit tests find on Linux what otherwise fails on Windows or on GitHub only: names that the Windows tests use and that do not exist, and files that the workflow names and that are not in Git.
 - The release job also signs from the branch `release-VERSION` of the version it is asked to make, so that the full check can run on the signed files before `main` moves.
-- Open: whether the game uses the automatic places of the smaller texture levels, which this version does not follow. A count over recorded races is still to come.
+- The game does not use the automatic places of the smaller texture levels, which this version does not follow. The switch for them was off in all of about 17 million writes, 7 million of them with smaller levels: a whole race for two players, a whole refined race, 25 minutes of a recorded cup, and seven other moments.
 
 ## After 1.0.2
 

@@ -2,6 +2,17 @@
 
 Observations only. Captures, inputs and saved states stay in `local/`, outside Git.
 
+## After 1.0.3
+
+1.0.3 was released on 31 December 2026 from 2e97fe4. The files on the release page have the checksums of the tested ones. The next version is 1.0.4. For it:
+
+- Choose "Quit" in F1 while the game compiles, with the finished files. Closing, ending by force and a crash were tried at that moment, with my own build of the same source.
+- The start program for Windows: if the tools were reported as installed and their folder is missing, it says "Could not find a part of the path ...tidied.txt" instead of naming the missing `python.exe` (found in my WRC 3 port, seen here under Wine).
+  Delete `tidied.txt` only if it exists.
+- `late-depth`: a read of depth values that stops half way should be finished before the next transfer is set up (found in my engine ps2nr). No game is known to do that.
+- Not needed: `late-answer.patch` of my WRC 1 port, by which the drawing thread hands late depth values over between two messages instead of after everything drawn since. `late-depth-older.patch` has done the same here since 1.0.2, and the game takes the values of the picture before, so it
+  waited 0 times in 500 pictures at 4x. Judged from the code and that count, not measured again.
+
 ## 2026-12-31 · The finished files of 1.0.3
 
 Built and signed on GitHub from 2e97fe4. Checked before the release, with the files players get. The disc image is my own.

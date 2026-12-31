@@ -916,5 +916,6 @@ are other ones here. Not in a released version yet.
 - Without a choice, and with less input lag as well, the race of `tests/prepare.route` gives the same 12 pictures as 1.0.2 and ends in the same state after 6,001 frames (software renderer).
 - In a window on a virtual screen with an NVIDIA card, after an update of a 1.0.2 installation, with real keys: each line changes at once and is kept for the next start. 960x720 went to 1280x960, full screen and back; VSync changed the mode through WebGPU and through SDL; a quick save and
   a quick load worked with all of it on. With `--vsync off --size 640x480` both lines say that they were set at the start, and F1 leaves them and the file alone. The memory card and the player's other files stayed unchanged by the update.
+- `PS2_PICTURE_QUEUE` lost against `less_lag` in `keys.ini` at first (found in my Bomberman Kart port). It is read before the file now; seen in a window with real keys, before and after. Players could not meet this: the start program hands no such variable on.
 - `ps2displaysettingstest` runs in the package check.
 - Not tried: a race with less input lag on a computer that runs at full speed, a real Windows PC, a Mac.

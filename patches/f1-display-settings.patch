@@ -452,7 +452,7 @@ index 186825d..5e057d0 100644
      int keys_shown_ = 0;       // lines the last drawing showed
      bool pad_page_ = false;
 diff --git a/host/window.cpp b/host/window.cpp
-index 0fcb78d..f7e17a8 100644
+index 0fcb78d..ff4aaec 100644
 --- a/host/window.cpp
 +++ b/host/window.cpp
 @@ -227,6 +227,10 @@ bool g_sharp_locked = false;
@@ -632,7 +632,15 @@ index 0fcb78d..f7e17a8 100644
      const auto extent = ps2::render_extent::read();
      if (!extent.empty()) {
          g_speed_title += "  |  " + extent;
-@@ -2463,6 +2577,18 @@ bool open_window(bool fullscreen) {
+@@ -2455,6 +2569,7 @@ bool open_window(bool fullscreen) {
+             if (word == keymap::look_word(i) || word == std::to_string(i)) g_look = i, g_look_forced = true;
+         if (!g_look_forced) std::fprintf(stderr, "[video] PS2_LOOK=%s is not crisp, crisp_edges, soft, soft_edges, sharp, sharp_edges, clear_motion or 0 to 6, ignored\n", word.c_str());
+     }
++    g_lag_locked = !ps2::os::env("PS2_PICTURE_QUEUE").empty();  // before the file is read: its value must not win
+     load_keys();
+     // The inner resolution: PS2_SCALE when it is set, else the 'scale' line of keys.ini (the quick menu writes it), else 1. It is read
+     // when the graphics start (run_window, after this), so setting it here is in time.
+@@ -2463,6 +2578,17 @@ bool open_window(bool fullscreen) {
          ps2::os::set_env("PS2_SCALE", std::to_string(g_keys.scale));
          std::fprintf(stderr, "[video] resolution %dx from %s (scale = %d)\n", g_keys.scale, g_keys_path.c_str(), g_keys.scale);
      }
@@ -642,7 +650,6 @@ index 0fcb78d..f7e17a8 100644
 +        ps2::os::set_env("PS2_PRESENT_MODE", mode);
 +        SDL_SetHint(SDL_HINT_RENDER_VSYNC, display_settings::tears(mode) ? "0" : "1");
 +    }
-+    g_lag_locked = !ps2::os::env("PS2_PICTURE_QUEUE").empty();
 +    if (!g_lag_locked) ps2::set_picture_queue(display_settings::picture_queue(g_keys.display.less_lag));
 +    g_size_locked = !ps2::os::env("PS2_WINDOW_SIZE").empty();
 +    SDL_Rect screen{};

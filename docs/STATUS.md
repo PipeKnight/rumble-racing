@@ -14,6 +14,16 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
 - Not needed: `late-answer.patch` of my WRC 1 port, by which the drawing thread hands late depth values over between two messages instead of after everything drawn since. `late-depth-older.patch` has done the same here since 1.0.2, and the game takes the values of the picture before, so it
   waited 0 times in 500 pictures at 4x. Judged from the code and that count, not measured again.
 
+## 2027-01-01 · A slow computer may take its time in the setup (for 1.0.4, not released)
+
+The setup plays the start of a race unseen and compiles the vector programs meanwhile. Until now this step ended after an hour in all, whether it went on or not. The setup itself did not fail then, but it deleted the finished programs too, and the game compiled them
+again while driving, with stutters. Now every new picture, vector program or line in the log counts as a sign of life, and only an hour without any ends the step. The setup also shows how many programs are ready and which picture the race has reached. From my Battle Gear 3
+and Tourist Trophy ports.
+
+- Tested without the game, with a made-up runner and a made-up clock: 7,300 seconds with one picture, one program or one line every 100 seconds pass; a race that stands still ends an hour after its last picture. The code of 1.0.3 fails this test.
+- The two other limits stay. The graphics card's programs have 10 minutes: when that is over, the setup goes on and the driver makes the rest at the first start. The short start that checks the cleaned game has 10 minutes for one picture; when that is over, the files of the build stay.
+- Not done yet: a whole setup with it.
+
 ## 2027-01-01 · The disc reader comes from my engine ps2nr now (for 1.0.4, not released)
 
 The forms of my ports came together in ps2nr (commit dfd8b2b5); `patches/disc-beside.patch` holds that one, with the lines placed for this older engine. New against the form below: four rows go on side by side, the lead grows with the row up to 4 MB, only missing parts are read, and the thread stops

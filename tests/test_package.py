@@ -59,6 +59,82 @@ class Player(unittest.TestCase):
                     with self.assertRaisesRegex(RuntimeError, f"24 vector programs were compiled, but the next start loaded {loaded}"):
                         desktop.warm(Path(temp), command, "clang++", b"")
 
+    def test_the_setup_waits_as_long_as_something_goes_on(self):
+        """A made-up game with a made-up clock. Every 100 s it gives one sign of life: a picture, a vector program or a line in its log. A slow computer may
+        take longer than an hour that way; an hour without any sign ends the run."""
+        import desktop
+        clock = 0.0
+        code = "static void helper(Vu0Regs &r, std::uint8_t *mem) {\n}\nvoid one(Vu0Regs &r, std::uint8_t *mem) {\n}\n"
+
+        class Game:
+            def __init__(self, command, stream):
+                self.command, self.stream, self.begun = [str(c) for c in command], stream, clock
+                self.frames = self.command[self.command.index("--frames") + 1]
+
+            def say(self, text):
+                self.stream.write(text.encode() + b"\n")
+                self.stream.flush()
+
+            def wait(self, timeout=None):
+                nonlocal clock
+                end = clock + (timeout or 1e9)
+                while clock < end:
+                    now = clock - self.begun
+                    if self.frames == "1" or now >= lasts:
+                        self.say("[vu-live +0.0s] loaded 3 compiled vector programs from 1 files in vu" if self.frames == "1" else
+                                 "[vu-live +9.1s] 3 new vector programs compiled in 9.0 s (3 with jump targets; generate 0.4, compile 8.1, link 0.5), switched in")
+                        self.say(f"[ps2run] stopped after {self.frames} frames: frame limit reached")
+                        return 0
+                    if now % 100 == 0 and now <= stops:
+                        if sign == "line":
+                            self.say("something")
+                        elif sign == "picture" and "--frames-dir" in self.command:
+                            (Path(self.command[self.command.index("--frames-dir") + 1]) / f"frame_{int(now):05d}.ppm").write_bytes(b"")
+                        elif sign == "program":
+                            (work / f"vu1_{int(now)}.cpp").write_text(code)
+                            (work / f"vu1_{int(now)}.o").write_bytes(b"")
+                    clock += 1
+                raise subprocess.TimeoutExpired("game", timeout)
+
+        @contextlib.contextmanager
+        def started(command, stdout=None, **_):
+            yield Game(command, stdout)
+
+        for sign, lasts, stops, ends in (("picture", 7300, 1e9, None), ("program", 7300, 1e9, None), ("line", 7300, 1e9, None), ("picture", 1e9, 5000, 8600), ("none", 1e9, 1e9, 3600)):
+            clock = 0.0
+            with self.subTest(sign=sign, ends=ends), tempfile.TemporaryDirectory() as temp, contextlib.redirect_stdout(io.StringIO()) as said, mock.patch.object(
+                    desktop.together, "started", started), mock.patch.object(desktop.time, "monotonic", lambda: clock):
+                work = Path(temp) / "vu/work-1/src"
+                work.mkdir(parents=True)
+                if ends is None:
+                    desktop.warm(Path(temp), ["game"], "clang++")
+                    self.assertGreaterEqual(clock, 7300)
+                    self.assertIn("3 vector programs ready", said.getvalue())
+                    if sign == "picture":
+                        self.assertIn("Playing the start of a race unseen, picture 7200 of 9000", said.getvalue())
+                else:
+                    with self.assertRaises(subprocess.TimeoutExpired):
+                        desktop.warm(Path(temp), ["game"], "clang++")
+                    self.assertTrue(ends <= clock <= ends + 10, clock)
+
+    def test_vector_programs_and_pictures_are_counted(self):
+        import desktop
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp) / "work-1/src"
+            work.mkdir(parents=True)
+            code = "static void helper(Vu0Regs &r, std::uint8_t *mem) {\n}\nvoid one(Vu0Regs &r, std::uint8_t *mem) {\n}\n"
+            for name in ("vu1_0", "vu1_1"):
+                (work / f"{name}.cpp").write_text(code)
+            (work / "vu1_0.o").touch()  # only this one is compiled
+            known, log = {}, "[vu-live +9.1s] 14 new vector programs compiled in 9.0 s (12 with jump targets; generate 0.4, compile 8.1, link 0.5), switched in\n"
+            self.assertEqual(desktop.programs_made(Path(temp), log, known), 13)
+            (work / "vu1_0.cpp").unlink()  # each file is read once
+            self.assertEqual(desktop.programs_made(Path(temp), log, known), 13)
+            for number in (100, 200, 300):
+                (work / f"frame_{number:05d}.ppm").touch()
+            self.assertEqual(desktop.picture_reached(work), 300)
+            self.assertEqual([p.name for p in work.glob("*.ppm")], ["frame_00300.ppm"])
+
     def test_vector_programs_are_found_in_the_boot_program(self):
         import vectors
         idle, end, jump, call, back, branch = (struct.pack("<II", low, 0x2FF | up) for low, up in (

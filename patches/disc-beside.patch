@@ -8,7 +8,7 @@ The first forms answered "not yet" when a read was late, as a slow drive would. 
 the game waits as before if the bytes are still missing, so it sees exactly what it sees without the setting, and recordings repeat.
 On in a window, off in tests, replays and explicit recordings (--record). PS2_DISC_BESIDE=0 switches it off. Files that the game opens by name on the
 I/O processor, its sceCdStRead and the first start of the program are read as before.
-PS2_TEST_SLOW_DISC=MS,N makes every N-th read take MS longer, for tests. ps2discbesidetest checks the thread with a made-up slow disk.
+PS2_TEST_SLOW_DISC=MS,N makes every N-th read take MS longer, for tests. ps2discbesidetest checks the thread with a made-up disk, by the order of events (from my Kaido Battle 2 port).
 Goes after slow-second-parts.patch.
 
 diff --git a/CMakeLists.txt b/CMakeLists.txt
@@ -357,144 +357,208 @@ index 6dfb24b..a22faa7 100644
          case 0x0E: set_ee32(ret, 2); return true;
 diff --git a/tests/disc_beside.cpp b/tests/disc_beside.cpp
 new file mode 100644
-index 0000000..6cf944b
+index 0000000..3ef39e9
 --- /dev/null
 +++ b/tests/disc_beside.cpp
-@@ -0,0 +1,137 @@
-+// The disc image read beside the game (runtime/src/disc_beside.hpp), with a made-up slow disk. No window, no game data.
+@@ -0,0 +1,201 @@
++// The disc image read beside the game (runtime/src/disc_beside.hpp), with a made-up disk. No window, no game data.
++// The disk stands still while its gate is closed, and every check waits for an event or compares the order of the reads. So nothing here depends on
++// how fast this computer is or how long it sleeps. Only a check that fails waits for a time limit.
 +#include "disc_beside.hpp"
 +
-+#include <atomic>
 +#include <chrono>
 +#include <cstdio>
 +#include <cstdlib>
 +
 +namespace {
-+using Clock = std::chrono::steady_clock;
++constexpr std::size_t kSize = 8192, kAhead = 16 * kSize;
++constexpr std::uint64_t kEnd = std::uint64_t{1} << 30;
++constexpr std::chrono::seconds kLimit{30};
++
 +int failed = 0;
 +void check(bool ok, const char *what) {
 +    std::printf("%s %s\n", ok ? "ok    " : "FAILED", what);
++    std::fflush(stdout);
 +    failed += !ok;
 +}
-+double ms(Clock::time_point from) { return std::chrono::duration<double, std::milli>(Clock::now() - from).count(); }
-+void sleep(int time) { std::this_thread::sleep_for(std::chrono::milliseconds(time)); }
 +std::uint8_t byte_at(std::uint64_t offset) { return static_cast<std::uint8_t>(offset * 31 + (offset >> 11)); }
++
++struct Disk {
++    struct Read { std::uint64_t offset; std::size_t size; };
++    std::mutex mutex;
++    std::condition_variable changed;
++    std::vector<Read> reads;  // in the order in which they began
++    std::size_t ended = 0;
++    int at_once = 0, most = 0, half = 0;  // half: so many more reads come back short
++    bool open = true, waited_in_vain = false, past_the_end = false;
++
++    std::size_t read(std::uint64_t offset, void *out, std::size_t size) {
++        std::unique_lock lock(mutex);
++        reads.push_back({offset, size});
++        most = std::max(most, ++at_once);
++        past_the_end = past_the_end || offset + size > kEnd;
++        changed.notify_all();
++        if (!changed.wait_for(lock, kLimit, [this] { return open; })) waited_in_vain = true;
++        if (half > 0) --half, size /= 2;
++        for (std::size_t i = 0; i < size; ++i) static_cast<std::uint8_t *>(out)[i] = byte_at(offset + i);
++        --at_once, ++ended;
++        changed.notify_all();
++        return size;
++    }
++    void gate(bool to) {
++        const std::lock_guard lock(mutex);
++        open = to;
++        changed.notify_all();
++    }
++    bool until(const auto &holds) {
++        std::unique_lock lock(mutex);
++        const bool held = changed.wait_for(lock, kLimit, holds);
++        waited_in_vain = waited_in_vain || !held;
++        return held;
++    }
++    bool until_begun(std::size_t n) { return until([&] { return reads.size() >= n; }); }
++    bool until_ended(std::size_t n) { return until([&] { return ended >= n; }); }
++    std::vector<std::uint64_t> order() {
++        const std::lock_guard lock(mutex);
++        std::vector<std::uint64_t> all;
++        for (const Read &r : reads) all.push_back(r.offset);
++        return all;
++    }
++};
++
++struct Game {  // a disk, the thread beside the game, and the game's side of it
++    Disk disk;
++    ps2::disc::Beside beside;
++    std::vector<std::uint8_t> data;
++    explicit Game(std::size_t ahead = kAhead) : beside([this](std::uint64_t offset, void *out, std::size_t size) { return disk.read(offset, out, size); }, kEnd, ahead) {}
++    ~Game() { disk.gate(true); }
++    void ask(std::uint64_t offset, std::size_t size = kSize) { beside.announce(offset, size); }
++    bool get(std::uint64_t offset, std::size_t size = kSize) {  // are the bytes right?
++        data.assign(size, 0);
++        if (beside.read(offset, data.data(), size) != size) return false;
++        for (std::size_t i = 0; i < size; ++i)
++            if (data[i] != byte_at(offset + i)) return false;
++        return true;
++    }
++    bool fine() {
++        const std::lock_guard lock(disk.mutex);
++        return !disk.waited_in_vain && !disk.past_the_end && disk.most <= 1;
++    }
++};
++using Order = std::vector<std::uint64_t>;
 +}
 +
 +int main() {
-+    constexpr std::size_t kSize = 8192, kAhead = 16 * kSize;
-+    constexpr std::uint64_t kEnd = std::uint64_t{1} << 30;
-+    std::atomic<int> delay{300}, reads{0}, at_once{0}, most{0};
-+    std::atomic<bool> broken{false}, past_the_end{false};
-+    ps2::disc::Beside disc([&](std::uint64_t offset, void *out, std::size_t size) -> std::size_t {
-+        const int now = ++at_once;
-+        if (now > most) most = now;
-+        ++reads;
-+        if (offset + size > kEnd) past_the_end = true;
-+        sleep(delay);
-+        const std::size_t got = broken ? size / 2 : size;
-+        for (std::size_t i = 0; i < got; ++i) static_cast<std::uint8_t *>(out)[i] = byte_at(offset + i);
-+        --at_once;
-+        return got;
-+    }, kEnd, kAhead);
-+    std::vector<std::uint8_t> data(kSize);
-+    double took = 0;
-+    const auto get = [&](std::uint64_t offset) {  // the game gets its bytes; are they right?
-+        std::fill(data.begin(), data.end(), std::uint8_t{0});
-+        const auto from = Clock::now();
-+        const std::size_t got = disc.read(offset, data.data(), data.size());
-+        took = ms(from);
-+        for (std::size_t i = 0; i < data.size(); ++i)
-+            if (data[i] != byte_at(offset + i)) return false;
-+        return got == data.size();
-+    };
-+
-+    auto from = Clock::now();
-+    disc.announce(4096, kSize);
-+    check(ms(from) < 100, "the game does not stand still when it asks");
-+    check(get(4096) && ms(from) >= 295 && reads == 1, "it waits for a read that is under way, which is not repeated");
-+    disc.announce(1 << 20, kSize);
-+    sleep(450);
-+    check(get(1 << 20) && took < 100 && reads == 2, "a read that is done by then costs nothing");
-+    check(get(3 << 20) && took >= 295, "what nobody asked for is read at once");
-+
-+    delay = 20;
-+    disc.announce(1 << 21, 4 * kSize);
-+    sleep(200);
-+    int before = reads;
-+    bool parts = true;
-+    for (std::uint64_t i = 0; i < 4; ++i) parts = parts && get((1 << 21) + i * kSize);
-+    check(parts && reads == before, "a large request serves the small reads in it");
-+
-+    // A film: one request behind the other. The disk falls asleep in the middle.
-+    delay = 1;
-+    std::uint64_t at = 1 << 24;
-+    bool film = true;
-+    for (int i = 0; i < 20; ++i, at += kSize) disc.announce(at, kSize), film = film && get(at), sleep(10);
-+    delay = 400;
-+    sleep(20);
-+    double longest = 0;
-+    for (int i = 0; i < 12; ++i, at += kSize) disc.announce(at, kSize), film = film && get(at), longest = std::max(longest, took), sleep(10);
-+    check(film && longest < 100, "a film goes on while the disk sleeps");
-+    delay = 1;
-+    for (int i = 0; i < 40; ++i, at += kSize) disc.announce(at, kSize), film = film && get(at);
-+    check(film, "and its bytes are right afterwards");
-+
-+    sleep(450);
-+    before = reads;
-+    disc.announce(1 << 26, kSize);
-+    check(get(1 << 26), "the game goes elsewhere");
-+    sleep(100);
-+    check(reads <= before + 2, "nothing more is fetched for the place it left");
-+
-+    delay = 200;  // the thread has 16 requests ahead and is at the first
-+    disc.announce((1 << 26) + kSize, kSize);
-+    from = Clock::now();
-+    check(get((1 << 26) + kSize) && get(1 << 27) && ms(from) < 1200, "the game's own read comes before those ahead");
-+
-+    delay = 1;
-+    for (std::uint64_t i = 3; i; --i) disc.announce(kEnd - i * kSize, kSize), film = film && get(kEnd - i * kSize);
-+    sleep(100);
-+    check(film && !past_the_end, "nothing is read behind the end of the image");
-+
-+    broken = true;
-+    disc.announce(1 << 25, kSize);
-+    sleep(100);
-+    broken = false;
-+    check(get(1 << 25), "a read that came back short is tried again");
-+    broken = true;
-+    disc.announce(1 << 28, kSize);
-+    check(disc.read(1 << 28, data.data(), kSize) == kSize / 2, "and is short if it stays short");
-+    broken = false;
-+
-+    bool all = true;  // without a pause, in rows, with jumps and with gaps
-+    delay = 0;
-+    std::uint64_t place = 0;
-+    for (std::uint64_t i = 0; i < 20000; ++i) {
-+        place = i % 37 == 0 ? (i * 7919 % 4096) * 2048 : place + kSize;
-+        if (i % 5) disc.announce(place, kSize);
-+        if (i % 11) all = all && get(place);
++    {
++        Game g;
++        g.disk.gate(false);
++        g.ask(4096);
++        check(g.disk.until_begun(1) && g.fine(), "the game does not stand still when it asks");
++        bool right = false;
++        std::thread game([&] { right = g.get(4096); });
++        g.disk.gate(true);
++        game.join();
++        check(right && g.disk.order() == Order{4096}, "it waits for a read that is under way, which is not repeated");
++        g.ask(1 << 20);
++        g.disk.until_ended(2);
++        g.disk.gate(false);
++        check(g.get(1 << 20) && g.fine(), "a read that is done by then needs no disk");
++        g.disk.gate(true);
++        check(g.get(3 << 20) && g.disk.order() == Order{4096, 1 << 20, 3 << 20}, "what nobody asked for is read at once");
++        g.ask(1 << 21, 4 * kSize);
++        g.disk.until_ended(4);
++        g.disk.gate(false);
++        bool parts = true;
++        for (std::uint64_t i = 0; i < 4; ++i) parts = parts && g.get((1 << 21) + i * kSize);
++        check(parts && g.fine(), "a large request serves the small reads in it");
 +    }
-+    check(all, "20000 requests in any order");
-+    {  // a file read sector by sector
-+        std::atomic<int> count{0};
-+        ps2::disc::Beside file([&](std::uint64_t offset, void *out, std::size_t size) -> std::size_t {
-+            ++count;
-+            for (std::size_t i = 0; i < size; ++i) static_cast<std::uint8_t *>(out)[i] = byte_at(offset + i);
-+            return size;
-+        });
-+        std::uint8_t sector[2048];
-+        bool right = true;
-+        double asking = 0;
-+        for (std::uint64_t i = 0; i < 3000; ++i) {
-+            const auto asked = Clock::now();
-+            file.announce(i * 2048, 2048);
-+            asking += ms(asked);
-+            right = right && file.read(i * 2048, sector, 2048) == 2048 && sector[0] == byte_at(i * 2048) && sector[2047] == byte_at(i * 2048 + 2047);
++    {  // A film: one request behind the other. The disk falls asleep when the thread is as far ahead as it goes, and wakes up when that is used up.
++        Game g;
++        bool film = true;
++        std::uint64_t at = 1 << 24;
++        for (int i = 0; i < 3; ++i, at += kSize) g.ask(at), film = film && g.get(at);
++        check(g.disk.until([&] { return g.disk.ended == g.disk.reads.size() && g.disk.reads.back().offset == at + kAhead - kSize; }), "the thread gets ahead");
++        g.disk.gate(false);
++        for (int i = 0; i < 16; ++i, at += kSize) g.ask(at), film = film && g.get(at);
++        check(film && g.fine(), "a film goes on while the disk sleeps");
++        g.disk.gate(true);
++        for (int i = 0; i < 40; ++i, at += kSize) g.ask(at), film = film && g.get(at);
++        check(film && g.fine(), "and its bytes are right afterwards");
++    }
++    {
++        Game g;
++        g.ask(0);
++        bool right = g.get(0);
++        g.disk.gate(false);
++        g.ask(kSize);  // it goes on in a row: this one is under way, 16 more are in the list
++        g.disk.until_begun(2);
++        g.ask(1 << 26);
++        g.disk.gate(true);
++        right = right && g.get(1 << 26);
++        g.ask(1 << 27);
++        right = right && g.get(1 << 27);
++        check(right && g.fine() && g.disk.order() == Order{0, kSize, 1 << 26, 1 << 27}, "nothing more is fetched for a place that the game left");
++    }
++    {  // The game's own read, while one is under way and 16 are in the list. Nobody can see from here whether the game already waits when the gate opens, so
++       // it gets more time at every try. If the list came first, no try would show the right order.
++        bool first = false;
++        for (int pause = 1; pause <= 2048 && !first; pause *= 2) {
++            Game g;
++            g.ask(0);
++            bool right = g.get(0);
++            g.disk.gate(false);
++            g.ask(kSize);
++            g.disk.until_begun(2);
++            std::thread game([&] { right = g.get(1 << 27) && right; });
++            std::this_thread::sleep_for(std::chrono::milliseconds(pause));
++            g.disk.gate(true);
++            game.join();
++            const Order order = g.disk.order();
++            first = right && g.fine() && order.size() > 2 && order[2] == 1 << 27;
 +        }
-+        std::printf("       %.1f ms for 3000 requests, %d reads of the image\n", asking, count.load());
-+        check(right && asking < 1500, "single sectors in a row cost the game no time");  // 14 s when each was a request of its own; how many reads it takes depends on the load
++        check(first, "the game's own read comes before those ahead");
 +    }
-+    check(most == 1, "the image is read by one thread at a time");
++    {
++        Game g;
++        bool right = true;
++        for (std::uint64_t i = 3; i; --i) g.ask(kEnd - i * kSize), right = right && g.get(kEnd - i * kSize);
++        {  // a moment for a read that should not come; a slow computer can only miss a fault here, not report one
++            std::unique_lock lock(g.disk.mutex);
++            g.disk.changed.wait_for(lock, std::chrono::milliseconds(300), [&] { return g.disk.past_the_end; });
++        }
++        check(right && g.fine() && g.disk.order() == Order{kEnd - 3 * kSize, kEnd - 2 * kSize, kEnd - kSize}, "nothing is read behind the end of the image");
++    }
++    {
++        Game g;
++        g.disk.half = 1;
++        g.ask(1 << 25);
++        g.disk.until_ended(1);
++        check(g.get(1 << 25) && g.disk.order() == Order{1 << 25, 1 << 25}, "a read that came back short is tried again");
++        g.disk.half = 2;
++        g.ask(1 << 28);
++        g.disk.until_ended(3);
++        check(g.beside.read(1 << 28, g.data.data(), kSize) == kSize / 2, "and is short if it stays short");
++    }
++    {  // a file read sector by sector, with the lead that the game has
++        Game g(std::size_t{4} << 20);
++        g.ask(0, 2048);
++        bool right = g.get(0, 2048);
++        g.ask(2048, 2048);
++        g.disk.until([&] { return g.disk.ended == g.disk.reads.size() && g.disk.reads.back().offset + g.disk.reads.back().size == 4096 + (std::uint64_t{4} << 20); });
++        check(right && g.fine() && g.disk.order().size() == 2 + 64, "behind single sectors the thread reads 4 MB in 64 pieces");
++        for (std::uint64_t i = 1; i < 3000; ++i) g.ask(i * 2048, 2048), right = right && g.get(i * 2048, 2048);
++        check(right && g.fine(), "and their bytes are right");
++    }
++    {
++        Game g;
++        bool all = true;  // without a pause, in rows, with jumps and with gaps
++        std::uint64_t place = 0;
++        for (std::uint64_t i = 0; i < 20000; ++i) {
++            place = i % 37 == 0 ? (i * 7919 % 4096) * 2048 : place + kSize;
++            if (i % 5) g.ask(place);
++            if (i % 11) all = all && g.get(place);
++        }
++        check(all && g.fine(), "20000 requests in any order, and one thread at a time reads the image");
++    }
 +    return failed ? EXIT_FAILURE : EXIT_SUCCESS;
 +}

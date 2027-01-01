@@ -51,7 +51,9 @@ A new memory card is unformatted, and the game says so at the start. Choose Cont
 
 ### What I tested
 
-- Without a window, from the start through both films and loading into a race, 6,000 pictures: the game is in exactly the same state with the old and the new way of reading the disc, also with a disk that was made slow. **That was an earlier form of the new reader; the final one has passed its own test only.**
+- Without a window, from the start through both films and loading into a race, 6,000 pictures: the game is in exactly the same state with the old and the new way of reading the disc, also with a disk that was made slow. Pictures and sound are the same too. In a window, with a disk made slow, the films were held 93 times before and 3 times now.
+- A race against seven rivals, 150 seconds, beside 1.0.3: all 360 compared pictures, the sound and all cars are exactly the same. Nobody has listened to the sound.
+- The game formats and saves a new memory card and finds it after a new start, a card with finished cups loads, and a quick save of 1.0.3 from the middle of a race goes on. That was before the last changes to the start window and to Auto.
 - With the vector programs of the new search alone, a race of 150 seconds has nothing left to compile. Before, it compiled three.
 - A whole setup from an empty folder on Linux, with a build from shortly before.
 - The start window is used by a test on GitHub's Windows machines: it chooses a disc image and settings, and the made-up game gets exactly those.
@@ -86,7 +88,6 @@ With the real disc and the finished files:
 
 - [ ] A whole setup from an empty folder on Linux. It has to show "Preparing the vector programs, N of 112" and "Playing the start of a race unseen, picture N of 9000", and to end with 94 programs ready.
 - [ ] The same with the EXE under Wine, started through the start window with settings other than the first ones.
-- [ ] The final disc reader in the game: 6,000 pictures without a window, with a quick, a slow and a sleeping disk. State, pictures and sound have to equal the old way. Then both films in a window with a slow disk.
 - [ ] How much longer the setup's vector step takes than in 1.0.3, on two processors without other work.
 - [ ] The update of a 1.0.3 folder, on Linux and under Wine: memory card, keys and quick saves unchanged, and a quick save of 1.0.3 from a race loads.
 - [ ] A race against rivals from the start, 1.0.3 and 1.0.4 side by side, compared in pictures and sound, and one save of the game with its load.

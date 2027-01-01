@@ -50,7 +50,11 @@ and Tourist Trophy ports.
 The forms of my ports came together in ps2nr (commit dfd8b2b5); `patches/disc-beside.patch` holds that one, with the lines placed for this older engine. New against the form below: four rows go on side by side, the lead grows with the row up to 4 MB, only missing parts are read, and the thread stops
 before the program clears its data. Files that the game's sound processor opens by name are announced too. The package check runs its test twice, plain and as on a busy computer.
 
-- Not done yet: the game itself with this form. Without a window, 6,000 frames from power-on with a quick, a slow and a sleeping disc have to give the same state, pictures and sound as the old way, and both films have to play in a window. The results in the next section are of the earlier form.
+- The game itself, 05d5c37 against 1.0.3, with the real disc, drawn by the processor and without a window: 6,000 frames from power-on through both films into a race. 1.0.3, and the new version with the thread off, with a quick disc, with every 20th read 400 ms and with every
+  100th 1.5 s slower: the whole state of the machine, 120 pictures and the sound are the same in all five.
+- In a window with a slow disc, 2,700 frames through both films and the menus: every 10th read 400 ms slower held the game 93 times without the thread and 3 times with it; with every 200th read 1.5 s slower the new way was never held. Side by side on a shared computer, one run each.
+- A race against seven rivals from power-on, 9,000 frames, 150 s: 360 pictures, the sound, all cars and the whole memory are the same as in 1.0.3.
+- Saving and loading, the same pictures and sound as in 1.0.3 each time: the game formats and saves a blank card, both versions write the same card, and it is found after a new start; a player's card with its cups loads and stays unchanged; a quick save of 1.0.3 from the middle of a race goes on.
 - A whole setup from an empty folder, with the new search for vector programs, passed on Linux: 94 programs ready, 32 MB left, and the next start takes the finished build. How much longer the search makes the setup on a slow computer is not measured yet.
 
 ## 2027-01-01 · A slow disc no longer stops picture and sound (for 1.0.4, not released)

@@ -43,7 +43,8 @@ and Tourist Trophy ports.
 
 - Tested without the game, with a made-up runner and a made-up clock: 7,300 seconds with one picture, one program or one line every 100 seconds pass; a race that stands still ends an hour after its last picture. The code of 1.0.3 fails this test.
 - The two other limits stay. The graphics card's programs have 10 minutes: when that is over, the setup goes on and the driver makes the rest at the first start. The short start that checks the cleaned game has 10 minutes for one picture; when that is over, the files of the build stay.
-- Not done yet: a whole setup with it.
+- A whole setup from an empty folder with it (1d87f48) passed on Linux, on a busy computer, in 13 minutes: 94 programs ready, 32 MB left, and the next start takes the finished build. The display moved on every few seconds, from "2 of 112" programs to picture 8,800 of 9,000.
+  Writing the pictures does not change the race: it ends after the same number of cycles as in the setup before. 18 of the 112 places hold no program that is compiled, so the count ends at 94.
 
 ## 2027-01-01 · The disc reader comes from my engine ps2nr now (for 1.0.4, not released)
 

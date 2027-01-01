@@ -8,6 +8,7 @@ This update gives Windows a **start window** with the disc image and the setting
 - **A slow disk stops the game less often.** The game waited for every read of the disc image, so a hard disk that had gone to sleep or a busy virus scanner stopped picture and sound. Now the image is read beside the game, and ahead of it where it reads on in a row, as in films, loading and music. The first read at a new place can still hold the game for a moment.
 - **Fewer stutters on first use.** The setup missed 23 of the game's vector programs. The game compiled such a program when a track or an effect first needed it, which can show as a stutter. Now the setup prepares 94 instead of 71, so this step takes a little longer.
 - **The setup gives slow computers the time they need.** The last long step ended after an hour, even if it was still getting on, and what it had prepared was thrown away. Now it ends only after an hour in which nothing happens at all. It also shows how far it is, where it seemed to stand still before.
+- **Auto for the resolution is fairer.** It starts at 2x and goes down to 1x if that is too slow. Until now it also did so while the game was only compiling something, and stayed at 1x. The start window offers Auto; until now it was only on the command line.
 - **The log says what a slow second was spent on,** the disk for example. That makes a report about a stutter easier to solve.
 - **Windows: a clearer message** if the build tools disappear right after they were installed.
 
@@ -90,6 +91,7 @@ With the real disc and the finished files:
 - [ ] The update of a 1.0.3 folder, on Linux and under Wine: memory card, keys and quick saves unchanged, and a quick save of 1.0.3 from a race loads.
 - [ ] A race against rivals from the start, 1.0.3 and 1.0.4 side by side, compared in pictures and sound, and one save of the game with its load.
 - [ ] Each choice of the start window and of the RecompLauncher profile starts the game.
+- [ ] Auto in a race on a graphics card, with an empty store of vector programs and with the full one: it stays at 2x where the card is fast enough.
 - [ ] "Quit" in F1 while the game compiles: no compiler goes on.
 - [ ] A recording from a window with every picture drawn plays back to its end.
 

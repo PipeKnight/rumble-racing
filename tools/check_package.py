@@ -95,7 +95,7 @@ def main():
             print(f"Package: {name}: exit {code}", *(seen if extra else [line for line in seen if "adapter" in line or " on " in line or "software renderer" in line]), sep="\n  ")
             if not extra and (code or "[peek] 00101000: 00005AA5" not in text):
                 raise SystemExit(f"{name}: exit {code}\n{text[-4000:]}")
-        tests = ("ps2displaysettingstest", "ps2exitcompilerstest", "ps2secondpartstest", "ps2discbesidetest", "ps2startsdltest", "ps2frameclocktest", "ps2uploadtest", "ps2drawsetuptest", "ps2vuroundtest", "ps2vucleanuptest")
+        tests = ("ps2displaysettingstest", "ps2exitcompilerstest", "ps2secondpartstest", "ps2discbesidetest", "ps2autoscaletest", "ps2startsdltest", "ps2frameclocktest", "ps2uploadtest", "ps2drawsetuptest", "ps2vuroundtest", "ps2vucleanuptest")
         subprocess.run(["cmake", "--build", work / "build", "-j", str(args.jobs), "--target", "ps2padtest", *tests], check=True)
         for test in tests:
             subprocess.run([work / ("build/" + test + desktop.EXE)], cwd=work, check=True, timeout=120)

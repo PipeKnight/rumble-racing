@@ -116,6 +116,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   The test for starts without a usable input comes from R: Racing Evolution, the empty input of the EXE and its test from Kaido Battle 2.
   `sound-device-back` comes from Kaido Battle 2, with a correction from R: Racing Evolution; the finding is João Alano's (gt4-staticrecomp `32001af`, MIT, no code taken).
   `old-compiler-last` comes from WRC: Rally Evolved.
+  `auto-compiling` comes from my TOCA Race Driver 3 port, in the form of WRC II Extreme.
   The start window for Windows, `packaging/StartWindow.cs`, comes from my WRC II Extreme port with its test; the idea is the window of WRC: Rally Evolved.
   `watch()`, `programs_made()` and `picture_reached()` in `tools/desktop.py`, which show how far the unseen race is, come from Battle Gear 3 and Tourist Trophy, and so does the rule that only an hour without news ends it.
   `vu1-processor-cleanup` comes from Racing Battle and `vu1-add-immediate-guard` from WRC 3.

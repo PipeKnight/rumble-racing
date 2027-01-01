@@ -180,7 +180,7 @@ class Launcher {
     static readonly StartWindow window = new StartWindow(Title, "Your Rumble Racing disc image (USA, SLUS-20174): .iso, .bin or .mdf",
         "The menu under F1 has more while you play: keys, window size, less input lag, the look of the picture and quick saves.", WrongDisc,
         new StartWindow.Setting("display", "Display", "Window", "Full screen|--fullscreen"),
-        new StartWindow.Setting("resolution", "Resolution", "As set in the F1 menu", "1x, as on the PS2: the fastest|--scale 1", "2x|--scale 2", "3x|--scale 3",
+        new StartWindow.Setting("resolution", "Resolution", "As set in the F1 menu", "Auto: 2x, and 1x if that is too slow|--scale auto", "1x, as on the PS2: the fastest|--scale 1", "2x|--scale 2", "3x|--scale 3",
             "4x, for strong graphics cards|--scale 4", "1x with fewer threads, for weak processors|--scale low-spec"),
         new StartWindow.Setting("format", "Picture format", "4:3, as on the PS2", "16:9: wider view, but race display and menus are stretched|--widescreen"),
         new StartWindow.Setting("vsync", "VSync", "As set in the F1 menu", "On: no tearing|--vsync on", "Off: less delay|--vsync off"),

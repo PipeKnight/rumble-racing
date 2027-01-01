@@ -291,7 +291,7 @@ def first(temp, other, report, disc, note, usual, built):
     run.press(buttons["Start the game"])
     check("so is a file that is no disc image", "not a PlayStation 2 disc image" in said() and run.process.poll() is None, said())
     run.write(field, f'"{disc}"')  # as Explorer copies a path
-    for box, entry in zip(boxes, (1, 2, 1, 2, 1, 2)):
+    for box, entry in zip(boxes, (1, 3, 1, 2, 1, 2)):
         pick(box, entry)
     picture(window)
     run.press(buttons["Show this window at every start"])

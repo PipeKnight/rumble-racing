@@ -10,9 +10,21 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
 - The start program for Windows: if the tools were reported as installed and their folder is missing, it says "Could not find a part of the path ...tidied.txt" instead of naming the missing `python.exe` (found in my WRC 3 port, seen here under Wine).
   Done: it is deleted only if it exists. Not tried with the finished program yet.
 - `late-depth`: a read of depth values that stops half way should be finished before the next transfer is set up (found in my engine ps2nr). No game is known to do that.
+- The draft of the release text is [RELEASE-1.0.4.md](RELEASE-1.0.4.md); it ends with what has to be checked before the release.
+- "Auto" for the resolution is not in the start window and not in the RecompLauncher profile, only `--scale auto`: it takes the time in which vector programs are compiled for a slow graphics card and stays at 1x then. My WRC II Extreme port has a patch for that (`auto-compiling`).
 - To look at: the game's vector code uses ERCPR. My WRC: Rally Evolved port draws that instruction faster as a division; not tried here.
 - Not needed: `late-answer.patch` of my WRC 1 port, by which the drawing thread hands late depth values over between two messages instead of after everything drawn since. `late-depth-older.patch` has done the same here since 1.0.2, and the game takes the values of the picture before, so it
   waited 0 times in 500 pictures at 4x. Judged from the code and that count, not measured again.
+
+## 2027-01-01 · A start window with settings on Windows (for 1.0.4, not released)
+
+Started without options, the Windows program now shows one window instead of the choice of a file: disc image, full screen, resolution, picture format, VSync, controls and graphics interface. It keeps them in `start.txt` in the data folder. From my WRC II Extreme port
+(e14a55c). New against it: the window takes `.bin` and `.mdf` images too, and it has the picture format, because this game has no 16:9 of its own.
+
+- Every choice is an option that the program had before. The first choice of each line gives no option, so somebody who changes nothing plays as until now.
+- Left out: Auto for the resolution (see "After 1.0.3") and the steering wheel, which has only been tried in the controller test and never in the game.
+- `tests/windows_folder.py` uses the window as a player would, and `tests/test_package.py` checks that the program knows every option.
+- **Not tried yet:** the window with this game. I had no build on Windows at hand, so the Windows job of the package run is its first build and test.
 
 ## 2027-01-01 · A slow computer may take its time in the setup (for 1.0.4, not released)
 

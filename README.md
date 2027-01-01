@@ -4,7 +4,7 @@ An independent port of *Rumble Racing* (Electronic Arts, 2001) for PlayStation 2
 disc and runs it in a window. It works with the US disc `SLUS-20174`, version 1.00, only.
 
 Files are on the [Releases](https://github.com/PipeKnight/rumble-racing/releases) page; the current version is
-[1.0.1](docs/RELEASE-1.0.1.md). **I have not played the port by hand yet**; two
+[1.0.3](docs/RELEASE-1.0.3.md). **I have not played the port by hand yet**; two
 players have reported on version 0.1.0. The table below says what was tested and how.
 
 No game data is included. You need an image of your own disc: `.iso`, or `.bin` and `.mdf` with raw CD sectors.
@@ -46,6 +46,8 @@ From 1.0.3 on, the setup deletes at its end what only it needed. On Windows abou
 
 - **Windows, from 1.0.3 on:** the first start asks for the folder, shows the free space of the drive and suggests `RumbleRacingRecomp` beside the program. If you have played an older version, its folder stays in use: `%LOCALAPPDATA%\RumbleRacingRecomp`.
   To move it, hold Shift while you start the program, or start it with `--move`. A small file `RumbleRacingRecomp.txt` in `%LOCALAPPDATA%` only notes the folder, so that a newer program finds it. `--where` lists where everything is.
+- **Windows, from 1.0.4 on:** a window asks for the disc image, full screen, resolution, picture format, VSync, controls and graphics interface, and remembers them in `start.txt` in the data folder. "As set in the F1 menu" leaves a choice to the game's own menu.
+  Switched off, the window comes back with `--settings` or with Ctrl held at the start. A start with other options or from RecompLauncher does not show it.
 - **Linux:** `~/.local/share/RumbleRacingRecomp`.
 - **macOS:** `~/Library/Application Support/RumbleRacingRecomp`.
 - **RecompLauncher** keeps it in `recompdata` inside the game's folder.
@@ -114,6 +116,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   The test for starts without a usable input comes from R: Racing Evolution, the empty input of the EXE and its test from Kaido Battle 2.
   `sound-device-back` comes from Kaido Battle 2, with a correction from R: Racing Evolution; the finding is João Alano's (gt4-staticrecomp `32001af`, MIT, no code taken).
   `old-compiler-last` comes from WRC: Rally Evolved.
+  The start window for Windows, `packaging/StartWindow.cs`, comes from my WRC II Extreme port with its test; the idea is the window of WRC: Rally Evolved.
   `watch()`, `programs_made()` and `picture_reached()` in `tools/desktop.py`, which show how far the unseen race is, come from Battle Gear 3 and Tourist Trophy, and so does the rule that only an hour without news ends it.
   `vu1-processor-cleanup` comes from Racing Battle and `vu1-add-immediate-guard` from WRC 3.
   `start-hint-picture` comes from Bomberman Kart.

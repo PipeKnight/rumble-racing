@@ -30,6 +30,24 @@ class Player(unittest.TestCase):
             self.assertIn(flag, options)
             self.assertIn(flag, windows)
 
+    def test_every_choice_of_the_start_window_is_an_option(self):
+        import desktop
+        lists = re.findall(r"new StartWindow\.Setting\((.*?)\)[,)]", (ROOT / "packaging/Launcher.cs").read_text(encoding="utf-8"), re.S)
+        self.assertEqual(len(lists), 6)
+        for setting in lists:
+            choices = [(c + "|").split("|")[:2] for c in re.findall(r'"([^"]*)"', setting)[2:]]
+            self.assertEqual([options for _, options in choices].count(""), 1, setting)
+            self.assertEqual(choices[0][1], "", "the first choice is the one of a new player")
+            for name, options in choices:
+                with mock.patch.object(sys, "argv", ["desktop.py", "--inspect-disc", "--disc", "nothing.iso", *options.split()]), contextlib.redirect_stderr(io.StringIO()) as said, contextlib.redirect_stdout(io.StringIO()):
+                    try:  # a wrong option ends with 2, a missing image does not
+                        code = desktop.main()
+                    except SystemExit as end:
+                        code = end.code
+                    except OSError:
+                        code = 1
+                self.assertNotEqual(code, 2, f"{name}: {said.getvalue()}")
+
     def test_programs_that_cannot_be_prepared_do_not_stop_the_setup(self):
         import desktop
         with tempfile.TemporaryDirectory() as temp:
@@ -77,7 +95,7 @@ class Player(unittest.TestCase):
 
             def wait(self, timeout=None):
                 nonlocal clock
-                end = clock + (timeout or 1e9)
+                end = clock + max(timeout or 1e9, 10)  # ten seconds pass at each look, so that the test is quick where files are slow
                 while clock < end:
                     now = clock - self.begun
                     if self.frames == "1" or now >= lasts:
@@ -115,7 +133,7 @@ class Player(unittest.TestCase):
                 else:
                     with self.assertRaises(subprocess.TimeoutExpired):
                         desktop.warm(Path(temp), ["game"], "clang++")
-                    self.assertTrue(ends <= clock <= ends + 10, clock)
+                    self.assertTrue(ends <= clock <= ends + 30, clock)
 
     def test_vector_programs_and_pictures_are_counted(self):
         import desktop

@@ -141,3 +141,5 @@ vu1-add-immediate-guard.patch
 f1-display-settings.patch
 window-size-format.patch
 stop-compilers.patch
+slow-second-parts.patch
+disc-beside.patch

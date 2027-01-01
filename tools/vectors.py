@@ -1,9 +1,9 @@
 """Find the vector programs in the player's own boot program, so that the setup compiles them before the game needs them.
 
 The game keeps its vector code unpacked in the boot program, as the upload commands (VIF MPG) that it later sends to the vector unit. The setup
-plays only one race, and other scenes start other programs. A program can start at the head of an uploaded module and behind every end, jump and
-call: there the game goes on with the next start command, enters through a table of jumps, or comes back from a routine. Places that only a branch
-of the same program reaches are part of that program. No address is written down here, so other versions of the disc work as well.
+plays only one race, and other scenes start other programs. A program can start at the head of an uploaded module and behind every end, stop, jump
+and call: there the game goes on with the next start command, enters through a table of jumps, or comes back from a routine. It can also start at
+every place whose address the code puts into a register for a jump. Places that only a branch of the same program reaches are part of that program. No address is written down here, so other versions of the disc work as well.
 
 The method is the one of my TOCA Race Driver ports, with a shorter list of places."""
 import struct
@@ -30,7 +30,7 @@ def looks_like_code(code):
 def modules(program):
     """Address in the vector unit and code of every module: upload commands that follow each other without a gap."""
     at = 4  # the code is aligned to 8 bytes, so its command lies 4 bytes before that
-    while at < len(program):
+    while at + 4 <= len(program):  # the size of a file need not be a multiple of four
         if program[at + 3] & 127 != 0x4A or not (part := upload(program, at)):
             at += 8
             continue
@@ -49,10 +49,19 @@ def modules(program):
 def starts(start, code):
     """The places of a module where a program can start."""
     found = {start}
-    for i, (low, up) in enumerate(struct.iter_unpack("<II", code)):
-        jump = not up >> 31 and low >> 25 in JUMPS  # with bit 31 the lower half is a number
+    pairs = list(struct.iter_unpack("<II", code))
+    lower = [low for low, up in pairs if not up >> 31]  # with bit 31 the lower half is a number
+    registers = {low >> 11 & 31 for low in lower if low >> 25 in (0x24, 0x25)}  # those that hold the place of a jump
+    for low in lower:
+        place = (low >> 10 & 0x7800 | low & 0x7FF) * 8  # counted from the start of the memory, not of the module
+        if low >> 25 == 8 and not low >> 11 & 31 and low >> 16 & 31 in registers and start <= place < start + len(code):  # IADDIU from VI00
+            found.add(place)
+    for i, (low, up) in enumerate(pairs):
+        jump = not up >> 31 and low >> 25 in JUMPS
         if (jump or up >> 30 & 1) and (i + 2) * 8 < len(code):  # behind the instruction that still runs
             found.add(start + (i + 2) * 8)
+        if up >> 27 & 3 and (i + 1) * 8 < len(code):  # a stop with the D or T bit: the game goes on at the next instruction
+            found.add(start + (i + 1) * 8)
     return sorted(found)
 
 

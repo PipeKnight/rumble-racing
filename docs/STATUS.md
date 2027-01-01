@@ -8,10 +8,22 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
 
 - Choose "Quit" in F1 while the game compiles, with the finished files. Closing, ending by force and a crash were tried at that moment, with my own build of the same source.
 - The start program for Windows: if the tools were reported as installed and their folder is missing, it says "Could not find a part of the path ...tidied.txt" instead of naming the missing `python.exe` (found in my WRC 3 port, seen here under Wine).
-  Delete `tidied.txt` only if it exists.
+  Done: it is deleted only if it exists. Not tried with the finished program yet.
 - `late-depth`: a read of depth values that stops half way should be finished before the next transfer is set up (found in my engine ps2nr). No game is known to do that.
+- To look at: the game's vector code uses ERCPR. My WRC: Rally Evolved port draws that instruction faster as a division; not tried here.
 - Not needed: `late-answer.patch` of my WRC 1 port, by which the drawing thread hands late depth values over between two messages instead of after everything drawn since. `late-depth-older.patch` has done the same here since 1.0.2, and the game takes the values of the picture before, so it
   waited 0 times in 500 pictures at 4x. Judged from the code and that count, not measured again.
+
+## 2027-01-01 · A slow disc no longer stops picture and sound (for 1.0.4, not released)
+
+The disc image was read on the game's own thread. While a hard disk woke up, picture and sound stood still. Now a thread beside the game reads it, and 4 MB ahead wherever the game reads on in a row, as in films, loading and music (`patches/disc-beside.patch`; `PS2_DISC_BESIDE=0`
+switches it off). `slow-second-parts.patch` names in the log what a slow second was spent on, the disc among other things. Both are from my Tokyo Xtreme Racer Zero port, the announced reads from The Fast and the Furious, the pieces of 64 KB from Kaido Battle 2.
+
+- The first form told the game "not yet" when a read was late. With every 10th read 400 ms slower the game then hung for ever in its first film: its player found no data, and only the loop that waited for the picture could have handed out the late read. Now the game waits as before.
+- Without a window, from power-on through both films and loading into the race, 6,000 frames: the old way twice, and the new one with a quick disc, with every 20th read 400 ms and every 100th 1.5 s slower. The state of the whole machine is the same byte for byte all five times.
+- In a window, 6,000 frames, on a busy computer: every 10th read 400 ms slower held the game at least 158 times before and 20 times now; every 200th read 1.5 s slower 7 times before, 4 times now, up to 1.45 s. A disk that wakes up can still hold the picture when the lead is not there yet.
+- Not checked: a real hard disk that sleeps, Windows and macOS with the game. Files that the game's sound processor opens by name are still read on the game's thread.
+- Only one edition of the disc is accepted, and every setup searches that one for its vector programs. The search knows two more kinds of starts now (`tools/vectors.py`, from my Tokyo Xtreme Racer Zero and Bomberman Kart ports). This game has none: 84 starts before and after.
 
 ## 2026-12-31 · The finished files of 1.0.3
 

@@ -23,7 +23,19 @@ switches it off). `slow-second-parts.patch` names in the log what a slow second 
 - Without a window, from power-on through both films and loading into the race, 6,000 frames: the old way twice, and the new one with a quick disc, with every 20th read 400 ms and every 100th 1.5 s slower. The state of the whole machine is the same byte for byte all five times.
 - In a window, 6,000 frames, on a busy computer: every 10th read 400 ms slower held the game at least 158 times before and 20 times now; every 200th read 1.5 s slower 7 times before, 4 times now, up to 1.45 s. A disk that wakes up can still hold the picture when the lead is not there yet.
 - Not checked: a real hard disk that sleeps, Windows and macOS with the game. Files that the game's sound processor opens by name are still read on the game's thread.
-- Only one edition of the disc is accepted, and every setup searches that one for its vector programs. The search knows two more kinds of starts now (`tools/vectors.py`, from my Tokyo Xtreme Racer Zero and Bomberman Kart ports). This game has none: 84 starts before and after.
+- Recordings made in a window on a computer far too slow for the game, with only every 60th picture drawn for the test, left the way at the start of a race when they were repeated, with the old way of reading as well. Repeated with every 200th picture drawn they did so elsewhere.
+  The game reads depth values back from its picture, so what is drawn matters. To look at: a recording from a window with every picture drawn.
+
+## 2027-01-01 · Vector programs that the setup missed (for 1.0.4, not released)
+
+Only one edition of the disc is accepted, and every setup searches its boot program for the vector programs and compiles them. A count after a setup hid a gap, because the setup's own race compiles what it uses. With a library from the search alone that race compiled 3 programs while driving.
+
+- The game keeps a table with two starts for each program: a normal one, and one for going on with the next part of a shape, which lies directly behind an XGKICK. 16 of these second starts were missing; the setup's race uses two of them. Other tracks or effects could have compiled the rest while
+  driving, with a stutter. I have not seen that happen.
+- One routine raises the address it returns to by a number. Its callers go on there.
+- `tools/vectors.py` knows both kinds now: 112 places instead of 84, 94 programs instead of 71 after a setup. With a library from the search alone the race of 9,000 frames compiles nothing, and every start in the game's table is found. The setup compiles about a third more programs.
+- It also knows the two kinds that my Tokyo Xtreme Racer Zero and Bomberman Kart ports found. This game has none of them.
+- Not checked: a whole setup with the new search, on any system.
 
 ## 2026-12-31 · The finished files of 1.0.3
 

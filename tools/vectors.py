@@ -3,7 +3,7 @@
 The game keeps its vector code unpacked in the boot program, as the upload commands (VIF MPG) that it later sends to the vector unit. The setup
 plays only one race, and other scenes start other programs. A program can start at the head of an uploaded module and behind every end, stop, jump
 and call: there the game goes on with the next start command, enters through a table of jumps, or comes back from a routine. It can also start at
-every place whose address the code puts into a register for a jump. Places that only a branch of the same program reaches are part of that program. No address is written down here, so other versions of the disc work as well.
+every place whose address the code puts into a register for a jump, and behind every XGKICK: games continue there with the next part of a shape. Places that only a branch of the same program reaches are part of that program. No address is written down here, so other versions of the disc work as well.
 
 The method is the one of my TOCA Race Driver ports, with a shorter list of places."""
 import struct
@@ -60,9 +60,34 @@ def starts(start, code):
         jump = not up >> 31 and low >> 25 in JUMPS
         if (jump or up >> 30 & 1) and (i + 2) * 8 < len(code):  # behind the instruction that still runs
             found.add(start + (i + 2) * 8)
+        if not up >> 31 and low & 0xFE0007FF == 0x800006FC and (i + 1) * 8 < len(code):  # XGKICK, the packet is on its way
+            found.add(start + (i + 1) * 8)
         if up >> 27 & 3 and (i + 1) * 8 < len(code):  # a stop with the D or T bit: the game goes on at the next instruction
             found.add(start + (i + 1) * 8)
-    return sorted(found)
+    return sorted(found | late_returns(start, pairs))
+
+
+def late_returns(start, pairs):
+    """A routine can add a number to the address it returns to (IADD), to skip some instructions of its caller: where its callers go on then."""
+    links, constants, found = [], {}, set()
+    for i, (low, up) in enumerate(pairs):
+        if up >> 31:
+            continue
+        here, to, source = start + i * 8, low >> 16 & 31, low >> 11 & 31
+        if low >> 25 == 0x21:  # BAL: register, routine, where it returns to
+            links.append((to, here + 8 + ((low & 0x7FF) - ((low & 0x400) << 1)) * 8, here + 16))
+        elif low >> 25 == 8 and not source:  # IADDIU from VI00
+            constants.setdefault(to, set()).add(low >> 10 & 0x7800 | low & 0x7FF)
+        elif low & 0xFE00003F == 0x80000032 and not source:  # IADDI from VI00
+            constants.setdefault(to, set()).add((low >> 6 & 31) - ((low >> 6 & 16) << 1))
+    for i, (low, up) in enumerate(pairs):
+        if up >> 31 or low & 0xFE00003F != 0x80000030:  # IADD
+            continue
+        sum_, one, other = low >> 6 & 31, low >> 11 & 31, low >> 16 & 31
+        for number in {other} if sum_ == one else {one} if sum_ == other else ():
+            routine = max((place for register, place, _ in links if register == sum_ and place <= start + i * 8), default=None)
+            found |= {back + n * 8 for register, place, back in links if register == sum_ and place == routine for n in constants.get(number, ())}
+    return {place for place in found if start <= place < start + len(pairs) * 8}
 
 
 def images(program):

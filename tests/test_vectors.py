@@ -31,6 +31,23 @@ class Vectors(unittest.TestCase):
                          pair(number(5, 0x113), 0x800002FF), pair(0x24 << 25 | 5 << 11)] + [idle] * 30)
         self.assertEqual(vectors.starts(0x100 * 8, code), [0x100 * 8, 0x108 * 8, 0x110 * 8])  # the module, behind the jump, the address
 
+    def test_behind_a_kick(self):
+        idle, kick, number = (struct.pack("<II", low, up) for low, up in ((0x8000033C, 0x2FF), (0x80006EFC, 0x2FF), (0x80006EFC, 0x800002FF)))
+        self.assertEqual(vectors.starts(0, idle * 3 + kick + idle * 3 + number + idle * 3 + kick), [0, 4 * 8])
+
+    def test_late_returns(self):
+        """Two callers of a routine that adds VI09 to the return address in VI15, one caller of another routine, VI09 set to 1, 3 and -2."""
+        pair = lambda low: struct.pack("<II", low, 0x2FF)
+        call = lambda at, routine: pair(0x21 << 25 | 15 << 16 | (routine - at - 1) & 0x7FF)
+        code = [pair(0x8000033C)] * 60
+        code[2], code[10], code[20] = call(2, 40), call(10, 40), call(20, 50)
+        code[3], code[11] = pair(8 << 25 | 9 << 16 | 1), pair(8 << 25 | 9 << 16 | 3)
+        code[30] = pair(0x80000032 | 9 << 16 | (-2 & 31) << 6)
+        code[45] = pair(0x80000030 | 15 << 6 | 15 << 11 | 9 << 16)
+        pairs = list(struct.iter_unpack("<II", b"".join(code)))
+        self.assertEqual(vectors.late_returns(800, pairs), {800 + n * 8 for n in (5, 7, 2, 13, 15, 10)})
+        self.assertEqual(vectors.late_returns(800, pairs[:45]), set())
+
     def test_any_size(self):
         for tail in range(9):
             self.assertEqual(list(vectors.modules(self.program + bytes(tail))), [(32, self.code)])

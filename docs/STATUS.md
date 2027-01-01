@@ -14,6 +14,14 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
 - Not needed: `late-answer.patch` of my WRC 1 port, by which the drawing thread hands late depth values over between two messages instead of after everything drawn since. `late-depth-older.patch` has done the same here since 1.0.2, and the game takes the values of the picture before, so it
   waited 0 times in 500 pictures at 4x. Judged from the code and that count, not measured again.
 
+## 2027-01-01 · The disc reader comes from my engine ps2nr now (for 1.0.4, not released)
+
+The forms of my ports came together in ps2nr (commit dfd8b2b5); `patches/disc-beside.patch` holds that one, with the lines placed for this older engine. New against the form below: four rows go on side by side, the lead grows with the row up to 4 MB, only missing parts are read, and the thread stops
+before the program clears its data. Files that the game's sound processor opens by name are announced too. The package check runs its test twice, plain and as on a busy computer.
+
+- Not done yet: the game itself with this form. Without a window, 6,000 frames from power-on with a quick, a slow and a sleeping disc have to give the same state, pictures and sound as the old way, and both films have to play in a window. The results in the next section are of the earlier form.
+- A whole setup from an empty folder, with the new search for vector programs, passed on Linux: 94 programs ready, 32 MB left, and the next start takes the finished build. How much longer the search makes the setup on a slow computer is not measured yet.
+
 ## 2027-01-01 · A slow disc no longer stops picture and sound (for 1.0.4, not released)
 
 The disc image was read on the game's own thread. While a hard disk woke up, picture and sound stood still. Now a thread beside the game reads it, and 4 MB ahead wherever the game reads on in a row, as in films, loading and music (`patches/disc-beside.patch`; `PS2_DISC_BESIDE=0`
@@ -35,7 +43,7 @@ Only one edition of the disc is accepted, and every setup searches its boot prog
 - One routine raises the address it returns to by a number. Its callers go on there.
 - `tools/vectors.py` knows both kinds now: 112 places instead of 84, 94 programs instead of 71 after a setup. With a library from the search alone the race of 9,000 frames compiles nothing, and every start in the game's table is found. The setup compiles about a third more programs.
 - It also knows the two kinds that my Tokyo Xtreme Racer Zero and Bomberman Kart ports found. This game has none of them.
-- Not checked: a whole setup with the new search, on any system.
+- A whole setup with the new search passed on Linux (above). Not checked on Windows and macOS.
 
 ## 2026-12-31 · The finished files of 1.0.3
 

@@ -99,6 +99,7 @@ def main():
         subprocess.run(["cmake", "--build", work / "build", "-j", str(args.jobs), "--target", "ps2padtest", *tests], check=True)
         for test in tests:
             subprocess.run([work / ("build/" + test + desktop.EXE)], cwd=work, check=True, timeout=120)
+        subprocess.run([work / ("build/ps2discbesidetest" + desktop.EXE), "late"], cwd=work, check=True, timeout=120)  # as on a busy computer
         for layout in ("classic", "racing-triggers", "wheel"):
             subprocess.run([work / ("build/ps2padtest" + desktop.EXE)], cwd=work, check=True, timeout=120, stdout=subprocess.DEVNULL,
                            env=dict(env, PS2_PAD_PROFILE=layout))

@@ -52,11 +52,20 @@ A new memory card is unformatted, and the game says so at the start. Choose Cont
 
 ### What I tested
 
+With the finished files of this release, on Linux:
+
+- A setup in an empty folder with a space and brackets in its name, and the start after it.
+- The update of a folder of 1.0.3: all 56 files of the player stay the same, among them memory card, keys and quick saves.
+- A race against seven rivals, 150 seconds, beside 1.0.3, drawn by the processor: all 360 compared pictures, the sound and all cars are exactly the same. Nobody has listened to the sound.
+- The game formats and saves a new memory card and finds it after a new start, a card with finished cups loads, and a quick save of 1.0.3 from the middle of a race goes on, each with the same pictures and sound as in 1.0.3.
+- Every choice of the RecompLauncher profile and of the start window starts the game, except the choice between Direct3D 12 and Vulkan: that computer has no graphics card.
+- Quit in the F1 menu and the close button, also while the game compiles: no compiler goes on. Quick save and quick load with the keys.
+- A race recorded in a window plays back to its end and reaches exactly the same state.
+
+Before that, with the same source or an earlier state of it:
+
 - Without a window, from the start through both films and loading into a race, 6,000 pictures: the game is in exactly the same state with the old and the new way of reading the disc, also with a disk that was made slow. Pictures and sound are the same too. In a window, with a disk made slow, the films were held 93 times before and 3 times now.
-- A race against seven rivals, 150 seconds, beside 1.0.3: all 360 compared pictures, the sound and all cars are exactly the same. Nobody has listened to the sound.
-- The game formats and saves a new memory card and finds it after a new start, a card with finished cups loads, and a quick save of 1.0.3 from the middle of a race goes on. That was before the last changes to the start window and to Auto.
 - With the vector programs of the new search alone, a race of 150 seconds has nothing left to compile. Before, it compiled three.
-- A whole setup from an empty folder on Linux, and the start after it.
 - The start window and the window for the folder are used by a test on GitHub's Windows machines: it chooses a disc image, settings and folders, and the made-up game gets exactly those.
 - On GitHub's Mac, the packaged build tools compile and start a made-up program with Apple's own Python. Nobody has reported the error there; I found it in my other projects.
 - All that is listed for 1.0.0 to 1.0.3, with those versions.
@@ -68,7 +77,7 @@ The packages for all three systems are built and checked on GitHub's machines wi
 ### Known limits
 
 - Not tested by hand: the picture on a real screen, sound and films, real controllers.
-- I have not run this version with a disc on a real Windows PC, nor any version on a Mac.
+- I have not run this version with a disc on a real Windows PC, nor any version on a Mac. The update from 1.0.3 is tested on Linux only.
 - A real SteamOS, its Gaming Mode and Radeon cards under Linux are untested, and so are Intel graphics.
 - Not played: Showdown, cups for two players, and the Pro and Elite cups to the end.
 - With the keyboard, the up arrow is the horn, so it cannot be the accelerator. Use W.

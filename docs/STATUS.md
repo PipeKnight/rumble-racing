@@ -6,7 +6,6 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
 
 1.0.3 was released on 31 December 2026 from 2e97fe4. The files on the release page have the checksums of the tested ones. The next version is 1.0.4. For it:
 
-- Choose "Quit" in F1 while the game compiles, with the finished files. Closing, ending by force and a crash were tried at that moment, with my own build of the same source.
 - The start program for Windows: if the tools were reported as installed and their folder is missing, it says "Could not find a part of the path ...tidied.txt" instead of naming the missing `python.exe` (found in my WRC 3 port, seen here under Wine).
   Done: it is deleted only if it exists. Not tried with the finished program yet.
 - `late-depth`: a read of depth values that stops half way should be finished before the next transfer is set up (found in my engine ps2nr). No game is known to do that.
@@ -17,17 +16,24 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
 
 ### Before the release of 1.0.4
 
-With the real disc and the finished files:
+Still open; the rest is in the next section:
 
-- The same setup with the finished Linux package.
-- A whole setup with the EXE under Wine, started through the start window with settings other than the first ones.
+- A whole setup with the EXE, started through the start window with settings other than the first ones.
+- The update of a 1.0.3 folder on Windows. On Linux it is done.
 - How much longer the setup's vector step takes than in 1.0.3, on two processors without other work.
-- The update of a 1.0.3 folder, on Linux and under Wine: memory card, keys and quick saves unchanged, and a quick save of 1.0.3 from a race loads.
-- A race against rivals from the start, 1.0.3 and 1.0.4 side by side, compared in pictures and sound, and one save of the game with its load.
-- Each choice of the start window and of the RecompLauncher profile starts the game.
 - Auto in a race on a graphics card, with an empty store of vector programs and with the full one: it stays at 2x where the card is fast enough.
-- "Quit" in F1 while the game compiles: no compiler goes on.
-- A recording from a window with every picture drawn plays back to its end.
+
+## 2027-01-02 · The finished files of 1.0.4 (a21d11c, not released)
+
+On Linux, on a busy computer without a graphics card, with the real disc and the files as they will be published:
+
+- Checksums, signatures, commit and version are right; the Easy Setup ZIP holds the same EXE, and AppImage and tarball hold the same program. Wrong, cut and empty images are refused, the disc is accepted. No game data in the packages.
+- A setup in an empty folder took 587 s, the update of a 1.0.3 folder 1,004 s. Both prepare 94 programs and leave 32 MB. In the update the old build goes and all 56 files of the player stay the same. The next start takes the finished build after a second.
+- The race from power-on, 9,000 frames, 150 s: 360 pictures, the sound, the saved state and the whole memory are the same as in 1.0.3. Nothing was compiled late, and no code was missing.
+- A new card formatted and saved by both versions is the same file, and both find it after a new start. A card with finished cups loads and stays unchanged. A quick save of 1.0.3 from a race goes on. All pictures and the sound are the same in both versions.
+- Every choice of the RecompLauncher profile and of the start window ends without an error, and so do all of them together. A key file that somebody changed stays. Left out: `--api dx12` and `--api vulkan`.
+- In a window with real key presses: Quit in F1 ends the game at once. Quit and the close button while six compilers were running left none behind. Quick save and quick load work.
+- Recordings made in a window play back to their end with the same state: 3,000 frames from power-on with 200 checkpoints, and 600 frames of a race from a saved state with 40. In the race only part of the sound could be kept up with on that computer; the recording does not depend on it.
 
 ## 2027-01-02 · Another game's folder, Apple's Python, and slow starts of PowerShell (for 1.0.4, not released)
 

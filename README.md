@@ -117,6 +117,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   `sound-device-back` comes from Kaido Battle 2, with a correction from R: Racing Evolution; the finding is João Alano's (gt4-staticrecomp `32001af`, MIT, no code taken).
   `old-compiler-last` comes from WRC: Rally Evolved.
   `auto-compiling` comes from my TOCA Race Driver 3 port, in the form of WRC II Extreme.
+  `strict-vsync` comes from ps2nr (731d69c), with a correction found in Racing Battle and The Fast and the Furious.
   The start window for Windows, `packaging/StartWindow.cs`, comes from my WRC II Extreme port with its test; the idea is the window of WRC: Rally Evolved.
   `packaging/GameFolder.cs`, and `tools/scratch.py` with its test, are the files of ps2nr (64fc91c), and so is the line in `tools/package.py` against slow starts of PowerShell.
   `watch()`, `programs_made()` and `picture_reached()` in `tools/desktop.py`, which show how far the unseen race is, come from Battle Gear 3 and Tourist Trophy, and so does the rule that only an hour without news ends it.

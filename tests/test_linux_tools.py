@@ -7,6 +7,7 @@ import io
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -83,6 +84,13 @@ class LinuxTools(unittest.TestCase):
         self.assertFalse(self.provide(missing=()))
         self.assertFalse(tools.use(self.temp / NAME))
         self.assertEqual((Server.asked, os.environ["PATH"], self.lines), ([], path, []))
+
+    def test_a_slow_compiler_is_not_a_missing_one(self):
+        for happens, wanted in ((subprocess.TimeoutExpired("clang++", 900), []), (OSError("gone"), ["the C++ and SDL2 development files"]),
+                                (mock.Mock(returncode=1), ["the C++ and SDL2 development files"]), (mock.Mock(returncode=0), [])):
+            with mock.patch.object(tools.shutil, "which", return_value="/usr/bin/tool"), mock.patch.object(tools.subprocess, "run", side_effect=[happens]) as run:
+                self.assertEqual(tools.system_tools(), wanted)
+                self.assertGreaterEqual(run.call_args.kwargs["timeout"], 900)
 
     def test_missing_tools_are_fetched_once_and_leave_no_copies(self):
         Server.breaks = 2

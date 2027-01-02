@@ -144,3 +144,4 @@ stop-compilers.patch
 slow-second-parts.patch
 disc-beside.patch
 auto-compiling.patch
+strict-vsync.patch

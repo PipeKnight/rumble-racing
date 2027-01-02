@@ -23,6 +23,13 @@ Still open; the rest is in the next section:
 - How much longer the setup's vector step takes than in 1.0.3, on two processors without other work.
 - Auto in a race on a graphics card, with an empty store of vector programs and with the full one: it stays at 2x where the card is fast enough.
 
+## 2027-01-02 · Strict VSync, and more patience with a slow compiler (for 1.0.5, not released)
+
+- `strict-vsync.patch`: VSync in F1 can be off, on and strict. Strict is for a screen that still tears with VSync on: every picture waits its turn, with some more delay, and on a screen slower than the game the game slows down too. F1 offers it only where it differs from "on".
+  `keys.ini` keeps it as `vsync = strict`. In the start window and in RecompLauncher, On is the strict kind already, so nothing changes there.
+- On Linux the setup tries the system's compiler with a tiny program. It gave up after two minutes, took the compiler for missing and fetched 320 MB of build tools. Now it waits 15 minutes, and a compiler that is only slow counts as there. Seen in my port of The Fast and the Furious on a very busy computer; nobody has reported it.
+- **Not tried yet:** neither has been compiled for this game or seen in it. Nobody knows yet whether strict ends the tearing anywhere.
+
 ## 2027-01-02 · The finished files of 1.0.4 (a21d11c, not released)
 
 On Linux, on a busy computer without a graphics card, with the real disc and the files as they will be published:

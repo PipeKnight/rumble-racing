@@ -1,0 +1,284 @@
+VSync in the F1 menu gets a third choice, strict, for a screen that tears although VSync is on
+
+On is the mode that the start chose: Mailbox where the system has it, with little delay. Strict is Fifo: every picture waits its turn, with some
+more delay. The menu offers strict only where the two differ. keys.ini keeps it as vsync = strict; on and off mean the same as before.
+
+By PipeKnight, from ps2nr (731d69c), with its test in ps2displaysettingstest. One line in attach_surface is corrected here: with VSync off the log
+said that this system does not offer it, although it does. Found by my Racing Battle and The Fast and the Furious ports. No game data.
+
+diff --git a/host/display_settings.hpp b/host/display_settings.hpp
+index 75886f5..b15e3aa 100644
+--- a/host/display_settings.hpp
++++ b/host/display_settings.hpp
+@@ -57,9 +57,22 @@ inline Size next(const std::vector<Size> &list, Size now, int step) {
+     return list.back();
+ }
+ 
++// VSync. Off: shown at once, it may tear. On: no tearing and little delay, in the mode that the start chose (Mailbox where the system has it).
++// Strict: every picture waits its turn (Fifo), for a system that tears all the same. In keys.ini: off, on and strict.
++enum Vsync { kVsyncOff, kVsyncOn, kVsyncStrict };
++inline constexpr const char *kVsyncWords[] = {"off", "on", "strict"};
++// The next one (step 1) or the one before (-1) among those that the system has, round at the ends. On is always there.
++inline int next_vsync(int now, int step, bool off_offered, bool strict_offered) {
++    for (int i = 0; i < 3; ++i) {
++        now = (now + (step < 0 ? 2 : 1)) % 3;
++        if (now == kVsyncOn || (now == kVsyncOff ? off_offered : strict_offered)) break;
++    }
++    return now;
++}
++
+ // What keys.ini says. The start values are the program's own choice.
+ struct Values {
+-    int vsync = -1;           // 1 on, 0 off, -1 no line
++    int vsync = -1;           // one of Vsync, -1 no line
+     bool less_lag = false, show_speed = false;
+     Size window;              // 0x0: no line
+ };
+@@ -73,12 +86,12 @@ inline bool read(const std::string &name, const std::string &value, Values &v, s
+         return true;
+     }
+     if (name != "vsync" && name != "lesslag" && name != "showspeed") return false;
+-    if (name == "vsync" && value == "auto") {
+-        v.vsync = -1;
++    if (name == "vsync" && (value == "auto" || value == "strict")) {
++        v.vsync = value == "auto" ? -1 : kVsyncStrict;
+         return true;
+     }
+     const bool on = value == "on" || value == "1", off = value == "off" || value == "0";
+-    if (!on && !off) problem = (name == "vsync" ? "vsync" : name == "lesslag" ? "less_lag" : "show_speed") + std::string(" is on or off, ignored");
++    if (!on && !off) problem = name == "vsync" ? "vsync is off, on or strict, ignored" : (name == "lesslag" ? "less_lag" : "show_speed") + std::string(" is on or off, ignored");
+     else if (name == "vsync") v.vsync = on;
+     else if (name == "lesslag") v.less_lag = on;
+     else v.show_speed = on;
+@@ -89,7 +102,7 @@ inline const char *word(bool on) { return on ? "on" : "off"; }
+ 
+ // PS2_PRESENT_MODE for the start, "" for the program's own choice. "vsync" is the mode that the program itself takes among those that do not tear.
+ inline std::string present_mode(const std::string &from_outside, const Values &v) {
+-    return !from_outside.empty() || v.vsync < 0 ? from_outside : v.vsync ? "vsync" : "immediate";
++    return !from_outside.empty() || v.vsync < 0 ? from_outside : v.vsync == kVsyncStrict ? "strict" : v.vsync ? "vsync" : "immediate";
+ }
+ inline bool tears(const std::string &present_mode) { return present_mode == "immediate"; }
+ 
+@@ -108,20 +121,21 @@ inline int picture_queue(bool less_lag) { return less_lag ? kShortQueue : kUsual
+ // The lines of the "Display settings" page and the help below them, each at most kPageChars letters
+ enum class State { live, locked, unavailable };  // locked: set from outside for this run
+ struct Shown {
+-    bool vsync = true, less_lag = false, show_speed = false;
++    int vsync = kVsyncOn;
++    bool strict_offered = false, less_lag = false, show_speed = false;
+     Size window;
+     State vsync_state = State::live, lag_state = State::live, window_state = State::live;
+ };
+ constexpr int kPageChars = 48;
+ 
+-inline State vsync_state(bool from_outside, bool on, bool off_offered) {
+-    return from_outside ? State::locked : on && !off_offered ? State::unavailable : State::live;
++inline State vsync_state(bool from_outside, int now, bool off_offered, bool strict_offered = false) {
++    return from_outside ? State::locked : next_vsync(now, 1, off_offered, strict_offered) == now ? State::unavailable : State::live;
+ }
+ 
+ inline std::string line(const char *name, const std::string &value, State state) {
+     return std::string(name) + (state == State::live ? ":  < " + value + " >" : ": " + value);
+ }
+-inline std::string vsync_line(const Shown &s) { return line("VSync", word(s.vsync), s.vsync_state); }
++inline std::string vsync_line(const Shown &s) { return line("VSync", kVsyncWords[s.vsync], s.vsync_state); }
+ inline std::string lag_line(const Shown &s) { return line("Less input lag", word(s.less_lag), s.lag_state); }
+ inline std::string speed_line(const Shown &s) { return line("Show speed", word(s.show_speed), State::live); }
+ inline std::string window_line(const Shown &s) { return line("Window size", text(s.window), s.window_state); }
+@@ -129,7 +143,7 @@ inline std::string window_line(const Shown &s) { return line("Window size", text
+ inline const char *help(State state, const char *live, const char *unavailable = "") {
+     return state == State::live ? live : state == State::locked ? "Set at the start, outside this menu." : unavailable;
+ }
+-inline const char *vsync_help(const Shown &s) { return help(s.vsync_state, "Off: less delay, but the picture may tear.", "This system offers nothing else."); }
++inline const char *vsync_help(const Shown &s) { return help(s.vsync_state, s.vsync == kVsyncStrict ? "Every picture waits its turn: some more delay." : s.vsync && s.strict_offered ? "Little delay. If it still tears: strict." : "Off: less delay, but the picture may tear.", "This system offers nothing else."); }
+ inline const char *lag_help(const Shown &s) { return help(s.lag_state, "Less input lag; can cost speed on slow PCs."); }
+ inline const char *speed_help() { return "Pictures a second in the corner: now / full."; }
+ inline const char *window_help(const Shown &s) { return help(s.window_state, "It changes at once.", "Only when the game does not fill the screen."); }
+diff --git a/host/keymap.cpp b/host/keymap.cpp
+index 7a3702c..f7b9d92 100644
+--- a/host/keymap.cpp
++++ b/host/keymap.cpp
+@@ -471,6 +471,7 @@ std::string default_file_text() {
+         "# less_lag = on\n"
+         "\n# VSync: on lets every picture wait for the screen's refresh, off shows it at once: less delay after a press, but the picture\n"
+         "# may tear. Without this line the program chooses. The quick menu (F1) writes it here. PS2_PRESENT_MODE, when it is set, wins.\n"
++        "# strict is for a system that tears with on too: every picture waits its turn, with a bit more delay.\n"
+         "# vsync = off\n"
+         "\n# The size of the window when the game does not fill the screen. The quick menu (F1) writes it here. PS2_WINDOW_SIZE, when it is\n"
+         "# set, wins over this line.\n"
+diff --git a/host/window.cpp b/host/window.cpp
+index b89f54d..f95805c 100644
+--- a/host/window.cpp
++++ b/host/window.cpp
+@@ -232,7 +232,7 @@ std::string g_note_text;  // not empty while the note is up
+ std::string g_speed_text;  // the pictures a second of the last second (Show speed)
+ bool g_vsync_locked = false, g_lag_locked = false, g_size_locked = false;  // set from outside: PS2_PRESENT_MODE, PS2_PICTURE_QUEUE, PS2_WINDOW_SIZE
+ int g_menu_retries = 0;  // the first picture of a new swap chain can fail: ask again
+-bool set_vsync(bool on);
++bool set_vsync(int kind);
+ bool g_attach_wanted = false;  // the start: the window has no surface of the card yet
+ bool g_prepare_rest = false;  // build the graphics programs of the other resolutions once the first pictures are up
+ Uint32 g_note_until = 0;
+@@ -722,7 +722,7 @@ void load_keys() {
+     ps2::mix::headroom_db.store(config.headroom_db, std::memory_order_relaxed);
+     if (!g_look_forced && config.look >= 0) g_look = config.look;
+     g_keys.look = g_look;
+-    if ((g_gpu_present || g_renderer) && !g_vsync_locked && g_keys.display.vsync >= 0) set_vsync(g_keys.display.vsync == 1);  // the file was changed while the game runs
++    if ((g_gpu_present || g_renderer) && !g_vsync_locked && g_keys.display.vsync >= 0) set_vsync(g_keys.display.vsync);  // the file was changed while the game runs
+     if (!g_lag_locked) ps2::set_picture_queue(display_settings::picture_queue(g_keys.display.less_lag));
+     ps2::set_video_options(static_cast<std::uint32_t>(g_look));
+     remember_keys_time();
+@@ -1127,9 +1127,9 @@ void window_pixels(int &w, int &h) {
+ 
+ int g_sdl_vsync = -1;  // -1: not asked yet
+ 
+-bool vsync_now() {
++int vsync_now() {  // one of display_settings::Vsync
+ #ifdef PS2_GPU
+-    if (g_gpu_present) return ps2::gs::gpu::vsync_on();
++    if (g_gpu_present) return ps2::gs::gpu::vsync_now();
+ #endif
+     if (SDL_RendererInfo info{}; g_sdl_vsync < 0 && g_renderer && SDL_GetRendererInfo(g_renderer, &info) == 0) g_sdl_vsync = (info.flags & SDL_RENDERER_PRESENTVSYNC) != 0;
+     return g_sdl_vsync > 0;
+@@ -1142,17 +1142,24 @@ bool vsync_off_offered() {
+     return SDL_VERSION_ATLEAST(2, 0, 18) && g_renderer;
+ }
+ 
++bool vsync_strict_offered() {
++#ifdef PS2_GPU
++    if (g_gpu_present) return ps2::gs::gpu::vsync_strict_offered();
++#endif
++    return false;  // SDL knows on and off only
++}
++
+ // At once, in both ways of showing a picture. False when this system does not offer it.
+-bool set_vsync(bool on) {
+-    if (vsync_now() == on) return true;
++bool set_vsync(int kind) {
++    if (vsync_now() == kind) return true;
+ #ifdef PS2_GPU
+     if (g_gpu_present) {
+         g_menu_retries = 3;
+-        return ps2::gs::gpu::set_vsync(on);
++        return ps2::gs::gpu::set_vsync(kind);
+     }
+ #endif
+ #if SDL_VERSION_ATLEAST(2, 0, 18)
+-    if (g_renderer && SDL_RenderSetVSync(g_renderer, on ? 1 : 0) == 0) {
++    if (const bool on = kind != display_settings::kVsyncOff; g_renderer && SDL_RenderSetVSync(g_renderer, on ? 1 : 0) == 0) {
+         g_sdl_vsync = on;
+         std::fprintf(stderr, "[window] SDL vsync %s from now on\n", on ? "on" : "off");
+         return true;
+@@ -1169,7 +1176,8 @@ void save_display(const char *key, const char *name, const std::string &value) {
+ display_settings::Shown display_shown() {
+     display_settings::Shown s;
+     s.vsync = vsync_now();
+-    s.vsync_state = display_settings::vsync_state(g_vsync_locked, s.vsync, vsync_off_offered());
++    s.strict_offered = vsync_strict_offered();
++    s.vsync_state = display_settings::vsync_state(g_vsync_locked, s.vsync, vsync_off_offered(), s.strict_offered);
+     s.show_speed = g_keys.display.show_speed;
+     s.less_lag = ps2::picture_queue() < display_settings::kUsualQueue;
+     s.lag_state = g_lag_locked ? display_settings::State::locked : display_settings::State::live;
+@@ -1524,10 +1532,10 @@ void menu_command(quickmenu::Command c, int step) {
+         show_key_card("Keys in the quick menu");
+         break;
+     case Command::vsync: {
+-        const bool on = !vsync_now();
+-        if (display_shown().vsync_state != display_settings::State::live || !set_vsync(on)) break;
+-        g_keys.display.vsync = on;
+-        save_display("vsync", "vsync", display_settings::word(on));
++        const int kind = display_settings::next_vsync(vsync_now(), step, vsync_off_offered(), vsync_strict_offered());
++        if (display_shown().vsync_state != display_settings::State::live || !set_vsync(kind)) break;
++        g_keys.display.vsync = kind;
++        save_display("vsync", "vsync", display_settings::kVsyncWords[kind]);
+         break;
+     }
+     case Command::display_page: break;  // (the menu has switched to it)
+diff --git a/runtime/src/gs/gpu/gpu.cpp b/runtime/src/gs/gpu/gpu.cpp
+index a3ef6f8..357bb44 100644
+--- a/runtime/src/gs/gpu/gpu.cpp
++++ b/runtime/src/gs/gpu/gpu.cpp
+@@ -7068,13 +7068,15 @@ void configure_surface() {
+ 
+ const char *present_mode_name(WGPUPresentMode mode);
+ 
+-bool vsync_on() { return g_present_mode != WGPUPresentMode_Immediate; }
+ bool vsync_off_offered() { return g_immediate_offered; }
+-
+-bool set_vsync(bool on) {
+-    if (!g_surface || (!on && !g_immediate_offered)) return false;
+-    if (vsync_on() == on) return true;
+-    g_present_mode = on ? g_vsync_mode : WGPUPresentMode_Immediate;
++bool vsync_strict_offered() { return g_vsync_mode != WGPUPresentMode_Fifo; }  // else On is as strict already; every surface has Fifo
++int vsync_now() { return g_present_mode == WGPUPresentMode_Immediate ? 0 : g_present_mode == WGPUPresentMode_Fifo && vsync_strict_offered() ? 2 : 1; }
++
++bool set_vsync(int kind) {
++    if (!g_surface || (!kind && !g_immediate_offered)) return false;
++    const WGPUPresentMode wanted = !kind ? WGPUPresentMode_Immediate : kind == 2 ? WGPUPresentMode_Fifo : g_vsync_mode;
++    if (g_present_mode == wanted) return true;
++    g_present_mode = wanted;
+     configure_surface();
+     std::fprintf(stderr, "[gpu] presenting with %s from now on\n", present_mode_name(g_present_mode));
+     return true;
+@@ -7163,6 +7165,8 @@ bool attach_surface(const SurfaceTarget &target) {
+     // PS2_PRESENT_MODE=vsync (the 'vsync = on' line of keys.ini) is the mode of our own choice that does not tear.
+     if (std::string want = os::env("PS2_PRESENT_MODE"); want == "vsync") {
+         g_present_mode = g_vsync_mode;
++    } else if (want == "strict") {  // vsync = strict in keys.ini: Fifo, and F1 can go back to the mode of 'on'
++        g_present_mode = WGPUPresentMode_Fifo;
+     } else if (!want.empty()) {
+         for (char &c : want) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+         const WGPUPresentMode asked = want == "fifo" ? WGPUPresentMode_Fifo : want == "relaxed" ? WGPUPresentMode_FifoRelaxed : want == "mailbox" ? WGPUPresentMode_Mailbox : want == "immediate" ? WGPUPresentMode_Immediate : WGPUPresentMode_Undefined;
+@@ -7170,8 +7174,8 @@ bool attach_surface(const SurfaceTarget &target) {
+         for (std::size_t i = 0; i < caps.presentModeCount; ++i) offered |= caps.presentModes[i] == asked;
+         if (offered) g_present_mode = asked;
+         else std::fprintf(stderr, "[gpu] PS2_PRESENT_MODE=%s is not fifo, relaxed, mailbox or immediate, or this surface does not offer it: ignored\n", want.c_str());
++        if (offered && asked != WGPUPresentMode_Immediate) g_vsync_mode = asked;  // asked for by name: off and on again comes back to it
+     }
+-    if (vsync_on()) g_vsync_mode = g_present_mode;  // asked for by name: off and on again comes back to it
+     if (const int latency = std::atoi(os::env("PS2_FRAME_LATENCY").c_str()); latency >= 1 && latency <= 8) g_frame_latency = static_cast<std::uint32_t>(latency);
+     {
+         std::string offers;
+diff --git a/runtime/src/gs/gpu/overlay.hpp b/runtime/src/gs/gpu/overlay.hpp
+index dcecc4a..e967b5e 100644
+--- a/runtime/src/gs/gpu/overlay.hpp
++++ b/runtime/src/gs/gpu/overlay.hpp
+@@ -16,10 +16,11 @@ bool present_again();
+ 
+ // VSync, for the same thread. On: no tearing, in the mode the start chose (Mailbox where the surface offers it, else Fifo; a mode asked for by
+ // name stays). Off: it is shown at once
+-// and may tear (Immediate). A change makes a new swap chain; show the last picture again after it. set_vsync is false when the surface does not
++// and may tear (Immediate). Strict: Fifo, where the start chose another mode for On. A change makes a new swap chain; show the last picture again after it. set_vsync is false when the surface does not
+ // offer what was asked for, and then nothing changes.
+-bool vsync_on();
++int vsync_now();  // 0 off, 1 on, 2 strict
+ bool vsync_off_offered();
+-bool set_vsync(bool on);
++bool vsync_strict_offered();
++bool set_vsync(int kind);
+ 
+ }  // namespace ps2::gs::gpu
+diff --git a/tests/display_settings.cpp b/tests/display_settings.cpp
+index d23edec..be9b3b0 100644
+--- a/tests/display_settings.cpp
++++ b/tests/display_settings.cpp
+@@ -31,6 +31,10 @@ int main() {
+     check(present_mode("", v).empty() && present_mode("fifo", v) == "fifo", "without a line the program chooses, a word from outside is handed on");
+     check(read("vsync", "off", v, problem) && v.vsync == 0 && tears(present_mode("", v)) && present_mode("mailbox", v) == "mailbox", "off, and what comes from outside counts first");
+     check(read("vsync", "on", v, problem) && present_mode("", v) == "vsync" && !tears("vsync"), "on is the program's own mode that does not tear");
++    Values strict;
++    check(read("vsync", "strict", strict, problem) && strict.vsync == kVsyncStrict && present_mode("", strict) == "strict" && !tears("strict") && present_mode("immediate", strict) == "immediate" && problem.empty(), "strict");
++    check(next_vsync(kVsyncOff, 1, true, true) == kVsyncOn && next_vsync(kVsyncOn, 1, true, true) == kVsyncStrict && next_vsync(kVsyncStrict, 1, true, true) == kVsyncOff && next_vsync(kVsyncOff, -1, true, true) == kVsyncStrict, "three choices");
++    check(next_vsync(kVsyncOn, 1, true, false) == kVsyncOff && next_vsync(kVsyncOff, 1, true, false) == kVsyncOn && next_vsync(kVsyncOn, 1, false, false) == kVsyncOn, "two or one, where the system has no more");
+     check(read("showspeed", "1", v, problem) && v.show_speed && read("windowsize", "800x600", v, problem) && v.window == Size{800, 600} && problem.empty(), "speed and size");
+     check(!v.less_lag && picture_queue(v.less_lag) == 2 && read("lesslag", "on", v, problem) && v.less_lag && picture_queue(true) == 0 && problem.empty(), "less lag: off at first, then no picture waits");
+     for (const char *name : {"vsync", "lesslag", "showspeed", "windowsize"}) {
+@@ -54,7 +58,7 @@ int main() {
+     s2.window_state = State::unavailable;
+     check(vsync_line(s2) == "VSync: on" && window_line(s2) == "Window size: 960x720" && std::string(vsync_help(s2)) == "This system offers nothing else.", "lines that cannot, with the reason");
+     s2.vsync_state = vsync_state(true, false, true);
+-    s2.vsync = false;
++    s2.vsync = kVsyncOff;
+     s2.window_state = s2.lag_state = State::locked;
+     check(vsync_line(s2) == "VSync: off" && lag_line(s2) == "Less input lag: off" && std::string(lag_help(s2)) == "Set at the start, outside this menu.", "locked lines");
+     for (const State state : {State::live, State::locked, State::unavailable}) {

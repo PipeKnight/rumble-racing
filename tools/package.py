@@ -17,7 +17,7 @@ import backend
 from build import ROOT, run
 from desktop import ROUTES, TITLE, digest
 
-NEXT = "1.0.3"  # the only place that names the version
+NEXT = "1.0.4"  # the only place that names the version
 # A release build asks for this version by name (RELEASE_VERSION, set by a manual start of the workflow). Every other build says -dev.
 VERSION = NEXT if os.environ.get("RELEASE_VERSION") else NEXT + "-dev"
 if os.environ.get("RELEASE_VERSION") not in (None, "", NEXT):
@@ -27,7 +27,7 @@ APP_ID = "io.github.PipeKnight.RumbleRacing"
 PROFILE = ROOT / "recomplauncher.json"
 PACKAGING = ROOT / "packaging"
 TOOLS = ("tools/backend.py", "tools/build.py", "tools/desktop.py", "tools/disc.py", "tools/entries.txt", "tools/failure.py", "tools/linux-sdk.explicit",
-         "tools/linux_tools.py", "tools/tidy.py", "tools/together.py", "tools/translate.py", "tools/vectors.py", "tools/view.py", "tools/vu0.py", "tools/windows-tools.txt",
+         "tools/linux_tools.py", "tools/scratch.py", "tools/tidy.py", "tools/together.py", "tools/translate.py", "tools/vectors.py", "tools/view.py", "tools/vu0.py", "tools/windows-tools.txt",
          *(f"third_party/gamecontrollerdb/{name}" for name in ("gamecontrollerdb.txt", "LICENSE", "COMMIT")))
 FOLDERS = ("cmake", "runtime", "recomp", "host", "tests")
 
@@ -49,6 +49,12 @@ def portable_installer(source):
     script = (source / "scripts/portable.ps1").read_text(encoding="utf-8-sig")
     script = script[script.index("param("):]
     script = script.replace("$repo = Split-Path -Parent $PSScriptRoot", "$repo = Split-Path -Parent $Dir")
+    # Without this line Windows PowerShell looks for the first command in every module of the computer, because Launcher.cs gives it an empty list of modules.
+    # With hundreds of modules each start took 10 to 40 seconds longer. From my engine ps2nr (f8e0c26).
+    quiet = "$ProgressPreference = 'SilentlyContinue'\n"
+    if script.count(quiet) != 1:
+        raise RuntimeError("The beginning of the runtime's tool installer has changed")
+    script = script.replace(quiet, quiet + "Import-Module Microsoft.PowerShell.Management, Microsoft.PowerShell.Utility\n")
     # -Play: only what a finished game needs; tools/tidy.py deletes the rest after the setup
     script = script.replace("param(\n", "param(\n    [switch]$Play,\n", 1)
     script = script[:script.index("    @{ Name = 'mingit'")].rstrip().removesuffix(",") + "\n" + script[script.index(")\n# Space to have free"):]

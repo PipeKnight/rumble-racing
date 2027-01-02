@@ -70,6 +70,8 @@ def main():
             logs[name] = log.read_text(errors="replace")
             if code or "[peek] 00101000: 00005AA5" not in logs[name] or f"stopped after {frames} frames" not in logs[name]:
                 raise SystemExit(f"{name}: exit {code}\n{logs[name][-4000:]}")
+        if not desktop.starts(work, [str(work / desktop.RUNNER), str(program), "--pal"], compiler):  # as at the end of the setup, with its folder for the time being
+            raise SystemExit(f"The short start after the setup failed:\n{(work / 'warm-start.log').read_text(errors='replace')[-4000:]}")
         built = sum(int(n) for n in re.findall(r"\] (\d+) new vector programs compiled in ", logs["window"]))
         loaded = re.search(r"\] loaded (\d+) compiled vector programs from ", logs["window again"])
         if not built or not loaded or int(loaded[1]) != built or "new vector programs compiled" in logs["window again"]:

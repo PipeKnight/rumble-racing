@@ -4,7 +4,7 @@ An independent port of *Rumble Racing* (Electronic Arts, 2001) for PlayStation 2
 disc and runs it in a window. It works with the US disc `SLUS-20174`, version 1.00, only.
 
 Files are on the [Releases](https://github.com/PipeKnight/rumble-racing/releases) page; the current version is
-[1.0.3](docs/RELEASE-1.0.3.md). **I have not played the port by hand yet**; two
+[1.0.4](docs/RELEASE-1.0.4.md). **I have not played the port by hand yet**; two
 players have reported on version 0.1.0. The table below says what was tested and how.
 
 No game data is included. You need an image of your own disc: `.iso`, or `.bin` and `.mdf` with raw CD sectors.
@@ -33,7 +33,7 @@ The game needs a graphics card with Direct3D 12 or Vulkan. On Windows, Intel gra
 | --- | --- | --- |
 | Windows x64 | `RumbleRacing-Windows-x64.exe`, or `RumbleRacing-Easy-Setup-Windows-x64.zip` for RecompLauncher | nothing; the first start downloads the build tools |
 | Linux x64 | `RumbleRacing-Linux-x64.AppImage` or `.tar.gz` | Python 3.10+ and curl; the first start downloads the build tools if the system lacks them |
-| macOS 15 or later, Apple Silicon | `RumbleRacing-macOS-arm64.dmg`, or the `.zip` for RecompLauncher | Python 3.10+, Clang, CMake, Ninja, SDL2, for example `brew install cmake ninja sdl2` and Xcode's command line tools |
+| macOS 15 or later, Apple Silicon | `RumbleRacing-macOS-arm64.dmg`, or the `.zip` for RecompLauncher | Python 3.9+, Clang, CMake, Ninja, SDL2, for example `brew install cmake ninja sdl2` and Xcode's command line tools, which bring Python and Clang |
 
 Start it and choose your disc image. The first start builds the game, which took nine minutes on four slow cores, and needs about 200 MB, on
 Windows about 2 GB with the tools. A Linux system without Clang, CMake, Ninja and the SDL2 development files, such as SteamOS, downloads 320
@@ -118,6 +118,7 @@ python3 tools/probe.py race DISC.iso --frames 22800 --every 600 --env PS2_GS= --
   `old-compiler-last` comes from WRC: Rally Evolved.
   `auto-compiling` comes from my TOCA Race Driver 3 port, in the form of WRC II Extreme.
   The start window for Windows, `packaging/StartWindow.cs`, comes from my WRC II Extreme port with its test; the idea is the window of WRC: Rally Evolved.
+  `packaging/GameFolder.cs`, and `tools/scratch.py` with its test, are the files of ps2nr (64fc91c), and so is the line in `tools/package.py` against slow starts of PowerShell.
   `watch()`, `programs_made()` and `picture_reached()` in `tools/desktop.py`, which show how far the unseen race is, come from Battle Gear 3 and Tourist Trophy, and so does the rule that only an hour without news ends it.
   `vu1-processor-cleanup` comes from Racing Battle and `vu1-add-immediate-guard` from WRC 3.
   `start-hint-picture` comes from Bomberman Kart.

@@ -470,6 +470,19 @@ def refusing(temp, other, report, disc, note, usual, built):
         check("and names the way to another drive" if hint else "and nothing about another drive", ("hold Shift" in told) == hint, told)
         shutil.rmtree(away)
         note.unlink()
+    foreign = alone / "Other Game"
+    foreign.mkdir()
+    (foreign / "OtherGame.ps2").write_bytes(b"card")
+    (foreign / "keys.ini").write_text("")
+    run = Program(alone / "Game.exe", report)
+    run.choose_disc(disc)
+    field, buttons, said = run.folder()
+    for place in (foreign, foreign / "states" / "deep"):  # moved or deleted together with the other game, this one would be gone
+        run.write(field, place)
+        check("the folder of another of my ports cannot be used, nor one inside it", "the files of another game: " + str(foreign) in said() and not enabled(buttons["Use this folder"]), said())
+    run.press(buttons["Cancel"])
+    run.process.wait(60)
+    check("and stays as it was", sorted(f.name for f in foreign.rglob("*")) == ["OtherGame.ps2", "keys.ini"] and not note.exists(), list(foreign.rglob("*")))
     if not WINE:
         run = Program(alone / "Game.exe", report)
         run.choose_disc(disc)

@@ -1,5 +1,3 @@
-> **Draft, not released.** What is open is at the end, under "Before the release". Delete this note and that section before publishing.
-
 This update gives Windows a **start window** with the disc image and the settings, keeps **picture and sound going when the disk is slow**, and prepares **more of the game before the first race**.
 
 ### Changes since 1.0.3
@@ -10,6 +8,9 @@ This update gives Windows a **start window** with the disc image and the setting
 - **The setup gives slow computers the time they need.** The last long step ended after an hour, even if it was still getting on, and what it had prepared was thrown away. Now it ends only after an hour in which nothing happens at all. It also shows how far it is, where it seemed to stand still before.
 - **Auto for the resolution is fairer.** It starts at 2x and goes down to 1x if that is too slow. Until now it also did so while the game was only compiling something, and stayed at 1x. The start window offers Auto; until now it was only on the command line.
 - **The log says what a slow second was spent on,** the disk for example. That makes a report about a stutter easier to solve.
+- **Windows: the folder of another of my games is refused** when you choose or move the folder for the game's files. Until now it was accepted, and your memory card would have gone away together with the other game.
+- **Windows: quicker starts on some computers.** With very many PowerShell modules installed, each start took 10 to 40 seconds longer than needed.
+- **Mac: the setup works with Apple's own Python 3.9.** It compiled the game and then stopped with an error at the very end. You no longer need another Python.
 - **Windows: a clearer message** if the build tools disappear right after they were installed.
 
 **After the update the first start sets the game up once more.** On Windows it downloads about 115 MB of build tools for that. Keep the disc image at hand. Your memory card, keys, settings and quick saves stay.
@@ -56,7 +57,8 @@ A new memory card is unformatted, and the game says so at the start. Choose Cont
 - The game formats and saves a new memory card and finds it after a new start, a card with finished cups loads, and a quick save of 1.0.3 from the middle of a race goes on. That was before the last changes to the start window and to Auto.
 - With the vector programs of the new search alone, a race of 150 seconds has nothing left to compile. Before, it compiled three.
 - A whole setup from an empty folder on Linux, and the start after it.
-- The start window is used by a test on GitHub's Windows machines: it chooses a disc image and settings, and the made-up game gets exactly those.
+- The start window and the window for the folder are used by a test on GitHub's Windows machines: it chooses a disc image, settings and folders, and the made-up game gets exactly those.
+- On GitHub's Mac, the packaged build tools compile and start a made-up program with Apple's own Python. Nobody has reported the error there; I found it in my other projects.
 - All that is listed for 1.0.0 to 1.0.3, with those versions.
 
 Two players have reported 0.1.0 as playing well on Windows. A third one has played 1.0.0 there for about 40 minutes, with short slow stretches at 4x.
@@ -81,19 +83,3 @@ The icon is the game's official cover art. It belongs to its owners and is not c
 I use AI coding tools to help implement and test the port.
 
 [Setup and controls](https://github.com/PipeKnight/rumble-racing/blob/v1.0.4/README.md) · [Tested routes](https://github.com/PipeKnight/rumble-racing/blob/v1.0.4/docs/STATUS.md) · [Checks and limitations](https://github.com/PipeKnight/rumble-racing/blob/v1.0.4/docs/ACCEPTANCE.md)
-
-### Before the release
-
-With the real disc and the finished files:
-
-- [ ] The same setup with the finished Linux package.
-- [ ] A whole setup with the EXE under Wine, started through the start window with settings other than the first ones.
-- [ ] How much longer the setup's vector step takes than in 1.0.3, on two processors without other work.
-- [ ] The update of a 1.0.3 folder, on Linux and under Wine: memory card, keys and quick saves unchanged, and a quick save of 1.0.3 from a race loads.
-- [ ] A race against rivals from the start, 1.0.3 and 1.0.4 side by side, compared in pictures and sound, and one save of the game with its load.
-- [ ] Each choice of the start window and of the RecompLauncher profile starts the game.
-- [ ] Auto in a race on a graphics card, with an empty store of vector programs and with the full one: it stays at 2x where the card is fast enough.
-- [ ] "Quit" in F1 while the game compiles: no compiler goes on.
-- [ ] A recording from a window with every picture drawn plays back to its end.
-
-Then: `NEXT` in `tools/package.py`, the version in the README, and "What I tested" from the results.

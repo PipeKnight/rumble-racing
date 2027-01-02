@@ -222,7 +222,7 @@ class Launcher {
         IDisposable held = null;
         bool named = false;
         try {
-            var folder = new GameFolder(Title, Files, 2560L << 20, 512L << 20, "cache", "RumbleRacing.ps2", "keys.ini", "disc.txt");
+            var folder = new GameFolder(Title, Files, 2560L << 20, 512L << 20, "cache", "RumbleRacing.ps2", "keys.ini", "disc.txt") {Card = "RumbleRacing.ps2"};
             string data = Option(args, "--data-dir");
             named = data != null;  // RecompLauncher and whoever else says where; then nothing here changes
             data = named ? Path.GetFullPath(data) : folder.Find(interactive);

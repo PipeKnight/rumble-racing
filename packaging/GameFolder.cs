@@ -1,5 +1,14 @@
-// Where a game keeps its files on Windows: one folder that the player chooses at the first start, finds again and can move.
-// Nothing in here names a game, so that my other ports can take the file unchanged.
+// Where a game keeps its files on Windows: one folder that the player chooses at the first start, finds again and can move. Part of the setup kit,
+// beside StartWindow.cs, and built the same way (C# 5). It comes from my ports of WRC II Extreme and Kaido Battle 2 (MIT, PipeKnight).
+//
+//     var folder = new GameFolder(Title, "Some Game", needed, kept, "cache", "SomeGame.ps2", "keys.ini", "disc.txt") {Card = "SomeGame.ps2"};
+//     string data = folder.Find(true);                       // null: nothing is there yet
+//     if (data == null && (data = folder.Ask(null)) == null) return;   // after the start window; closed
+//     folder.Remember(data);
+//     string to = folder.Ask(data); if (to != null) folder.Move(data, to, say);   // when the player wants to move it
+//
+// What the folder holds: "cache" is what the setup made and can make again (setup\setup.lock in it is held while the game or its setup runs),
+// disc.txt the path of the disc image, and everything else belongs to the player. That part is copied, compared and only then deleted.
 using System;
 using System.Collections.Generic;
 using System.Drawing;
@@ -9,14 +18,25 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Forms;
 
-class GameFolder {
+public class GameFolder {
     const int Longest = 110;  // the build tools have paths of up to 145 characters inside this folder, and Windows stops at 260
 
+    public const string About = "About this folder.txt";  // the start program writes it; its first line is the game's title
     const string Unfinished = "unfinished move.txt", Left = "moved away.txt";  // no folder with one of these is an installation
-    readonly string title, name, program;
+    readonly string title, name;
     readonly long needed, kept;
     readonly string[] marks;
     long size;  // of the files to be moved, once it is known
+
+    // What the window for moving says about the compiled game. A game that may need a new setup in the new place says so here.
+    public string AfterMove = "The compiled game moves along; after an update it is set up again at the next start, as always.";
+
+    // The memory card's file name. Other games of this kind keep files of the same names, so the folder of one of them could pass for this game's.
+    // With a name here, a folder that holds only other memory cards is never taken.
+    public string Card;
+
+    // Where the program lies and where Windows keeps the files of programs. Only tests say something else.
+    public string Program = AppDomain.CurrentDomain.BaseDirectory, Local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
     // name: of the folder. needed: free space for a setup. kept: what stays afterwards. marks: files and folders that only this game has in it.
     public GameFolder(string title, string name, long needed, long kept, params string[] marks) {
@@ -25,15 +45,23 @@ class GameFolder {
         this.title = title;
         this.name = name;
         this.marks = marks;
-        program = AppDomain.CurrentDomain.BaseDirectory;
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool GetDiskFreeSpaceEx(string folder, out ulong free, out ulong total, out ulong all);
 
-    static string Local { get { return Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData); } }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern int GetLongPathName(string path, StringBuilder whole, int size);
+
+    // C:\Users\LONGNA~1\... as C:\Users\LongName\...: TEMP has the short form for some user names, and the same folder would look like another one.
+    public static string Long(string path) {
+        var whole = new StringBuilder(1024);
+        int length = GetLongPathName(path, whole, whole.Capacity);
+        return length > 0 && length < whole.Capacity ? whole.ToString() : path;
+    }
+
     public string Usual { get { return Path.Combine(Local, name); } }
-    string Beside { get { return Path.Combine(program, name); } }
+    string Beside { get { return Path.Combine(Program, name); } }
     string Note { get { return Path.Combine(Local, name + ".txt"); } }  // holds the chosen folder, for a program that was updated or moved
 
     static bool Same(string a, string b) {
@@ -53,12 +81,47 @@ class GameFolder {
     }
 
     bool Ours(string folder) {
-        if (Marked(folder, Unfinished) || Marked(folder, Left)) return false;
+        if (Marked(folder, Unfinished) || Marked(folder, Left) || Others(folder)) return false;
         foreach (string mark in marks) {
             string path = Path.Combine(folder, mark);
             if (File.Exists(path) || Directory.Exists(path)) return true;
         }
         return false;
+    }
+
+    // The title in the text that the start program leaves in a game's folder, or null. It counts before the memory cards, which a player can rename.
+    static string TitleIn(string folder) {
+        try {
+            if (Marked(folder, About)) {
+                string first;
+                using (var file = new StreamReader(Path.Combine(folder, About))) first = (file.ReadLine() ?? "").Trim();
+                if (first.Length > 0) return first;
+            }
+        } catch (IOException) {
+        } catch (UnauthorizedAccessException) {}
+        return null;
+    }
+
+    // Whether this is the folder of another game of this kind: its text names another one, or it has no such text and only other memory cards beside what
+    // every such game leaves. Versions that wrote no text yet are known by the folder's name, if it is the usual one. Loose memory cards alone, as an emulator keeps them, are no such folder.
+    bool Others(string folder) {
+        if (!Directory.Exists(folder) || Marked(folder, Unfinished) || (Card != null && Marked(folder, Card))) return false;
+        string whose = TitleIn(folder);
+        if (whose != null) return whose != title;
+        return Card != null && !String.Equals(Path.GetFileName(folder.TrimEnd('\\')), name, StringComparison.OrdinalIgnoreCase) && Directory.GetFiles(folder, "*.ps2").Length > 0 &&
+            (Marked(folder, "keys.ini") || Marked(folder, "disc.txt") || Directory.Exists(Path.Combine(folder, "cache")));
+    }
+
+    // Why a folder that is or lies in the one of another game cannot be used, or null. Moved or deleted together with it, this game's files would be gone.
+    string Foreign(string folder) {
+        for (string at = folder.TrimEnd('\\'); !String.IsNullOrEmpty(at) && Path.GetPathRoot(at).Length < at.Length; at = Path.GetDirectoryName(at)) {
+            try {
+                if (at == folder && Ours(at)) return null;
+                if (Others(at)) return "These are the files of another game: " + at;
+            } catch (IOException) {
+            } catch (UnauthorizedAccessException) {}  // a folder above that only others may read
+        }
+        return null;
     }
 
     string Noted() {
@@ -133,18 +196,19 @@ class GameFolder {
     }
 
     // Beside the program, unless that is no place to stay: a ZIP opened in the Explorer runs from the temporary files, and OneDrive would upload it all.
-    string Suggested() {
-        bool stays = !Within(program, Path.GetTempPath());
+    public string Suggested() {
+        bool stays = !Within(Long(Program), Long(Path.GetTempPath()));
         foreach (string variable in new[] {"OneDrive", "OneDriveConsumer", "OneDriveCommercial"}) {
             string cloud = Environment.GetEnvironmentVariable(variable);
-            if (!String.IsNullOrEmpty(cloud) && Within(program, cloud)) stays = false;
+            if (!String.IsNullOrEmpty(cloud) && Within(Long(Program), Long(cloud))) stays = false;
         }
-        return stays && Problem(Beside, needed) == null && Writable(Beside) ? Beside : Usual;
+        return stays && Problem(Beside, needed) == null && Foreign(Beside) == null && Writable(Beside) ? Beside : Usual;
     }
 
     // The folder for what the player typed or picked: never loose files among others, so that deleting the folder removes the game and nothing else.
     string Fitting(string typed) {
         string folder = Path.GetFullPath(typed.Trim().Trim('"'));
+        if (folder.StartsWith(@"\\")) return folder;  // refused below, without waiting for the network
         if (Path.GetPathRoot(folder).Length >= folder.Length || (!Empty(folder) && !Ours(folder) && !Marked(folder, Unfinished))) folder = Path.Combine(folder, name);
         return folder.TrimEnd('\\');
     }
@@ -178,22 +242,22 @@ class GameFolder {
             form.StartPosition = FormStartPosition.CenterScreen;
             form.ShowInTaskbar = true;
             try { form.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception e) { if (Said(e) == null) throw; }
-            var text = new Label {Left = 14, Top = 12, Width = 532, Height = 104, UseMnemonic = false, Text = from == null
+            var text = new Label {Left = 14, Top = 12, Width = 532, Height = 104, Name = "text", AutoEllipsis = true, UseMnemonic = false, Text = from == null
                 ? "Where should the game's files go?\r\n\r\nThe build tools and the compiled game take about " + Size(kept) + ", and the setup needs " + Size(needed) +
                   " free. Memory card, keys, quick saves and logs go into the same folder. Deleting it removes the game." +
                   (noted != null ? "\r\nThe folder used so far is not there: " + noted : "")
                 : "The game's files are in " + from + "\r\nWhere should they go?\r\n\r\nMemory card, keys, quick saves and logs are copied and compared first. " +
-                  "Only then the old folder is deleted. The compiled game moves along; after an update it is set up again at the next start, as always."};
-            var place = new TextBox {Left = 14, Top = 124, Width = 440, Name = "place"};
-            var browse = new Button {Left = 462, Top = 122, Width = 84, Height = 25, Text = "Browse..."};
-            var state = new Label {Left = 14, Top = 154, Width = 532, Height = 46, UseMnemonic = false};
-            var use = new Button {Left = 326, Top = 204, Width = 128, Height = 27, Text = from == null ? "Use this folder" : "Move the files"};
-            var cancel = new Button {Left = 462, Top = 204, Width = 84, Height = 27, Text = "Cancel", DialogResult = DialogResult.Cancel};
+                  "Only then the old folder is deleted. " + AfterMove};
+            var place = new TextBox {Left = 14, Top = 124, Width = 440, Name = "place", AccessibleName = "Folder"};
+            var browse = new Button {Left = 462, Top = 122, Width = 84, Height = 25, Name = "browse", Text = "Browse..."};
+            var state = new Label {Left = 14, Top = 154, Width = 532, Height = 46, Name = "state", AutoEllipsis = true, UseMnemonic = false};
+            var use = new Button {Left = 326, Top = 204, Width = 128, Height = 27, Name = "use", Text = from == null ? "Use this folder" : "Move the files"};
+            var cancel = new Button {Left = 462, Top = 204, Width = 84, Height = 27, Name = "cancel", Text = "Cancel", DialogResult = DialogResult.Cancel};
             Func<string> look = () => {  // shows what would happen with the text; returns the folder if it can be used
                 string problem, folder = null;
                 try {
                     folder = Fitting(place.Text);
-                    problem = Problem(folder, from == null && !Ours(folder) ? needed : 0) ??
+                    problem = Problem(folder, from == null && !Ours(folder) ? needed : 0) ?? Foreign(folder) ??
                         (from != null ? Unmovable(from, folder) : Empty(folder) || Ours(folder) ? null : "There are already other files in " + folder);
                 } catch (Exception e) {
                     problem = Said(e);
@@ -262,11 +326,26 @@ class GameFolder {
         return new FileInfo(a).Length == new FileInfo(b).Length && Convert.ToBase64String(Sum(a)) == Convert.ToBase64String(Sum(b));
     }
 
-    // Nothing may move while the game could still save. tools/desktop.py holds the first byte of setup.lock during a setup and while the game runs.
+    // Whether a setup or the game runs: its program holds the first byte of this file
+    public static bool Held(string from) {
+        string file = Path.Combine(from, @"cache\setup\setup.lock");
+        if (!File.Exists(file)) return false;
+        using (var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite)) {
+            try {
+                stream.Lock(0, 1);
+                stream.Unlock(0, 1);
+                return false;
+            } catch (IOException) {
+                return true;
+            }
+        }
+    }
+
+    // Nothing may move while the game could still save.
     // The game can outlive it, for example when only the start program is closed; but Windows opens no running program for writing.
     public static void CheckNotRunning(string from) {
         const string running = "The game or its setup is still running. Please close it first.";
-        string cache = Path.Combine(from, "cache"), file = Path.Combine(cache, @"setup\setup.lock");
+        string cache = Path.Combine(from, "cache");
         if (!Directory.Exists(cache)) return;
         foreach (string program in Directory.EnumerateFiles(cache, "*.exe", SearchOption.AllDirectories)) {
             try {
@@ -275,21 +354,13 @@ class GameFolder {
                 throw new IOException(running);
             } catch (UnauthorizedAccessException) {}  // marked as read-only
         }
-        if (!File.Exists(file)) return;
-        using (var stream = new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite)) {
-            try {
-                stream.Lock(0, 1);
-                stream.Unlock(0, 1);
-            } catch (IOException) {
-                throw new IOException(running);
-            }
-        }
+        if (Held(from)) throw new IOException(running);
     }
 
     // Moves the files. Until the new folder is complete and remembered, the old one stays as it is and an error takes the new one away again.
     // Returns the target, which has the game's own folder name added if the given one holds other files.
     public string Move(string from, string typed, Action<string> say) {
-        string to = Fitting(typed), problem = Problem(to, 0) ?? Unmovable(from, to);
+        string to = Fitting(typed), problem = Problem(to, 0) ?? Foreign(to) ?? Unmovable(from, to);
         if (problem == null && !Writable(to)) problem = "No files can be made in " + to;
         if (problem != null) throw new IOException(problem);
         string cache = Path.Combine(from, "cache"), moved = Path.Combine(to, "cache");

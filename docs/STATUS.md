@@ -10,10 +10,34 @@ Observations only. Captures, inputs and saved states stay in `local/`, outside G
 - The start program for Windows: if the tools were reported as installed and their folder is missing, it says "Could not find a part of the path ...tidied.txt" instead of naming the missing `python.exe` (found in my WRC 3 port, seen here under Wine).
   Done: it is deleted only if it exists. Not tried with the finished program yet.
 - `late-depth`: a read of depth values that stops half way should be finished before the next transfer is set up (found in my engine ps2nr). No game is known to do that.
-- The draft of the release text is [RELEASE-1.0.4.md](RELEASE-1.0.4.md); it ends with what has to be checked before the release.
+- The release text is [RELEASE-1.0.4.md](RELEASE-1.0.4.md). What it says under "What I tested" grows with the checks below.
 - To look at: the game's vector code uses ERCPR. My WRC: Rally Evolved port draws that instruction faster as a division; not tried here.
 - Not needed: `late-answer.patch` of my WRC 1 port, by which the drawing thread hands late depth values over between two messages instead of after everything drawn since. `late-depth-older.patch` has done the same here since 1.0.2, and the game takes the values of the picture before, so it
   waited 0 times in 500 pictures at 4x. Judged from the code and that count, not measured again.
+
+### Before the release of 1.0.4
+
+With the real disc and the finished files:
+
+- The same setup with the finished Linux package.
+- A whole setup with the EXE under Wine, started through the start window with settings other than the first ones.
+- How much longer the setup's vector step takes than in 1.0.3, on two processors without other work.
+- The update of a 1.0.3 folder, on Linux and under Wine: memory card, keys and quick saves unchanged, and a quick save of 1.0.3 from a race loads.
+- A race against rivals from the start, 1.0.3 and 1.0.4 side by side, compared in pictures and sound, and one save of the game with its load.
+- Each choice of the start window and of the RecompLauncher profile starts the game.
+- Auto in a race on a graphics card, with an empty store of vector programs and with the full one: it stays at 2x where the card is fast enough.
+- "Quit" in F1 while the game compiles: no compiler goes on.
+- A recording from a window with every picture drawn plays back to its end.
+
+## 2027-01-02 · Another game's folder, Apple's Python, and slow starts of PowerShell (for 1.0.4, not released)
+
+Three repairs from my engine ps2nr, each found there. Nobody has reported them for this game.
+
+- `packaging/GameFolder.cs` is now ps2nr's file (64fc91c). The window for the folder refuses the folder of another of my ports and every folder inside it, and so does `--move`. The first line of "About this folder.txt" says whose folder it is, and without that text the memory cards do.
+  `tests/windows_folder.py` tries both in the window. ps2nr tests the rest of the file: moving, renamed memory cards, older folders.
+- `tools/scratch.py` takes the place of an option of Python that came with 3.10. With the 3.9 of Apple's command line tools the setup stopped after the whole build, in its last steps. The package check on the Mac now runs with that Python and makes one of these steps too, the short start of the
+  finished program. A second call of the same kind, in the log of a setup that fails, is in the older form now too; found by reading, not run with 3.9. The rest of the setup was not run with it for this game; in ps2nr a whole setup of a made-up game passed.
+- One line at the start of the tool installer for Windows loads the two PowerShell modules that it uses. In ps2nr, with 300 made-up modules on the computer, a start took 40.6 seconds without the line and 0.5 with it.
 
 ## 2027-01-01 · Auto for the resolution waits for the compiler (for 1.0.4, not released)
 
